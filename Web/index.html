@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Green+ - Фінансовий контроль</title>
+    <link rel="stylesheet" href="styles.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700&family=Roboto:wght@500&family=Inter:wght@400&display=swap" rel="stylesheet">
+</head>
+<body>
+    <div class="app-container">
+        <!-- Header -->
+        <header class="status-bar">
+            <span class="time">9:30</span>
+            <div class="camera-notch">
+                <img src="./icons/camera.png" alt="" class="camera-icon" />
+            </div>
+            <div class="status-icons">
+                <img src="./icons/phone_icons.png" alt="" class="phone-status-icon" />
+            </div>
+        </header>
+
+        <!-- Main Content -->
+        <main class="main-content">
+            <!-- Top Actions -->
+            <section class="top-actions">
+                <div class="logo-container">
+                    <img src="./icons/logo.png" alt="Green+ Logo" class="logo-img" />
+                </div>
+                <div class="action-buttons-pill">
+                    <button class="action-btn" aria-label="Пошук">
+                        <div class="action-btn-ring">
+                            <img src="./icons/search.png" alt="" class="action-icon" />
+                        </div>
+                    </button>
+                    <button class="action-btn" aria-label="Меню">
+                        <div class="action-btn-ring">
+                            <img src="./icons/menu.png" alt="" class="action-icon" />
+                        </div>
+                    </button>
+                    <button class="action-btn" aria-label="Налаштування">
+                        <div class="action-btn-ring">
+                            <img src="./icons/settings.png" alt="" class="action-icon" />
+                        </div>
+                    </button>
+                </div>
+            </section>
+
+            <!-- Chart Section -->
+            <section class="chart-section">
+                <div class="chart-container">
+                    <p class="chart-placeholder">Тут буде статистика</p>
+                </div>
+                <div class="chart-dots">
+                    <span class="dot"></span>
+                    <span class="dot"></span>
+                    <span class="dot"></span>
+                    <span class="dot"></span>
+                    <span class="dot"></span>
+                    <span class="dot"></span>
+                    <span class="dot"></span>
+                    <span class="dot active"></span>
+                    <span class="dot"></span>
+                    <span class="dot"></span>
+                    <span class="dot"></span>
+                    <span class="dot"></span>
+                </div>
+            </section>
+
+            <!-- Expenses Today -->
+            <section class="expenses-card">
+                <header class="card-header" data-toggle="today">
+                    <h2 class="card-title">Витрати за сьогодні</h2>
+                    <button class="toggle-btn" aria-label="Розгорнути/згорнути">▽</button>
+                </header>
+                <div class="card-content" id="today">
+                    <div class="transaction light">
+                        <span class="transaction-desc">Їжа та напої, АТБ</span>
+                        <span class="transaction-amount">-232.40 ₴</span>
+                    </div>
+                    <div class="transaction medium">
+                        <span class="transaction-desc">Косметика, Watsons</span>
+                        <span class="transaction-amount">-467.64 ₴</span>
+                    </div>
+                    <div class="transaction light">
+                        <span class="transaction-desc">Одяг, Одяг та взуття</span>
+                        <span class="transaction-amount">-600.00 ₴</span>
+                    </div>
+                    <div class="transaction total">
+                        <span class="transaction-desc">Усього</span>
+                        <span class="transaction-amount">-1300,04 ₴</span>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Expenses Yesterday -->
+            <section class="expenses-card">
+                <header class="card-header" data-toggle="yesterday">
+                    <h2 class="card-title">Витрати за вчора</h2>
+                    <button class="toggle-btn" aria-label="Розгорнути/згорнути">▽</button>
+                </header>
+                <div class="card-content" id="yesterday">
+                    <div class="transaction light">
+                        <span class="transaction-desc">Їжа та напої, АТБ</span>
+                        <span class="transaction-amount">-437.40 ₴</span>
+                    </div>
+                    <div class="transaction medium">
+                        <span class="transaction-desc">Їжа та напої, АТБ</span>
+                        <span class="transaction-amount">-147.64 ₴</span>
+                    </div>
+                    <div class="transaction light">
+                        <span class="transaction-desc">Канцелярія, Аврора</span>
+                        <span class="transaction-amount">-200.00 ₴</span>
+                    </div>
+                    <div class="transaction medium">
+                        <span class="transaction-desc">Їжа та напої, АТБ</span>
+                        <span class="transaction-amount">-86.64 ₴</span>
+                    </div>
+                    <div class="transaction income">
+                        <span class="transaction-desc">Прибуток, зарплата</span>
+                        <span class="transaction-amount">+30000.00 ₴</span>
+                    </div>
+                    <div class="transaction total">
+                        <span class="transaction-desc">Усього</span>
+                        <span class="transaction-amount">-871,68 ₴</span>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Add/Remove Buttons -->
+            <div class="action-controls">
+                <button class="control-btn remove-btn" aria-label="Видалити транзакцію">
+                    <span class="btn-icon">-</span>
+                </button>
+                <button class="control-btn add-btn" aria-label="Додати транзакцію">
+                    <span class="btn-icon">+</span>
+                </button>
+            </div>
+        </main>
+
+        <!-- Bottom Navigation -->
+        <nav class="bottom-nav">
+            <button class="nav-item active" aria-label="Головна" data-nav="home">
+                <span class="nav-icon-wrapper">
+                    <span class="nav-icon-pill"></span>
+                    <img src="./icons/full_icon.png" alt="" class="nav-icon-img active-icon" />
+                    <img src="./icons/icon.png" alt="" class="nav-icon-img inactive-icon" />
+                </span>
+                <span class="nav-label">Головна</span>
+            </button>
+            <button class="nav-item" aria-label="Календар" data-nav="calendar">
+                <span class="nav-icon-wrapper">
+                    <span class="nav-icon-pill"></span>
+                    <img src="./icons/full_icon.png" alt="" class="nav-icon-img active-icon" />
+                    <img src="./icons/icon.png" alt="" class="nav-icon-img inactive-icon" />
+                </span>
+                <span class="nav-label">Календар</span>
+            </button>
+            <button class="nav-item" aria-label="Цілі на місяць" data-nav="goals">
+                <span class="nav-icon-wrapper">
+                    <span class="nav-icon-pill"></span>
+                    <img src="./icons/full_icon.png" alt="" class="nav-icon-img active-icon" />
+                    <img src="./icons/icon.png" alt="" class="nav-icon-img inactive-icon" />
+                </span>
+                <span class="nav-label">Цілі на місяць</span>
+            </button>
+        </nav>
+
+        <!-- Bottom Indicator -->
+        <div class="bottom-indicator"></div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>
