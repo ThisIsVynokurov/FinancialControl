@@ -69,65 +69,10 @@
                 </div>
             </section>
 
-            <!-- Expenses Today -->
-            <section class="expenses-card">
-                <header class="card-header" data-toggle="today">
-                    <h2 class="card-title">Витрати за сьогодні</h2>
-                    <button class="toggle-btn" aria-label="Розгорнути/згорнути">▽</button>
-                </header>
-                <div class="card-content" id="today">
-                    <div class="transaction light">
-                        <span class="transaction-desc">Їжа та напої, АТБ</span>
-                        <span class="transaction-amount">-232.40 ₴</span>
-                    </div>
-                    <div class="transaction medium">
-                        <span class="transaction-desc">Косметика, Watsons</span>
-                        <span class="transaction-amount">-467.64 ₴</span>
-                    </div>
-                    <div class="transaction light">
-                        <span class="transaction-desc">Одяг, Одяг та взуття</span>
-                        <span class="transaction-amount">-600.00 ₴</span>
-                    </div>
-                    <div class="transaction total">
-                        <span class="transaction-desc">Усього</span>
-                        <span class="transaction-amount">-1300,04 ₴</span>
-                    </div>
-                </div>
-            </section>
-
-            <!-- Expenses Yesterday -->
-            <section class="expenses-card">
-                <header class="card-header" data-toggle="yesterday">
-                    <h2 class="card-title">Витрати за вчора</h2>
-                    <button class="toggle-btn" aria-label="Розгорнути/згорнути">▽</button>
-                </header>
-                <div class="card-content" id="yesterday">
-                    <div class="transaction light">
-                        <span class="transaction-desc">Їжа та напої, АТБ</span>
-                        <span class="transaction-amount">-437.40 ₴</span>
-                    </div>
-                    <div class="transaction medium">
-                        <span class="transaction-desc">Їжа та напої, АТБ</span>
-                        <span class="transaction-amount">-147.64 ₴</span>
-                    </div>
-                    <div class="transaction light">
-                        <span class="transaction-desc">Канцелярія, Аврора</span>
-                        <span class="transaction-amount">-200.00 ₴</span>
-                    </div>
-                    <div class="transaction medium">
-                        <span class="transaction-desc">Їжа та напої, АТБ</span>
-                        <span class="transaction-amount">-86.64 ₴</span>
-                    </div>
-                    <div class="transaction income">
-                        <span class="transaction-desc">Прибуток, зарплата</span>
-                        <span class="transaction-amount">+30000.00 ₴</span>
-                    </div>
-                    <div class="transaction total">
-                        <span class="transaction-desc">Усього</span>
-                        <span class="transaction-amount">-871,68 ₴</span>
-                    </div>
-                </div>
-            </section>
+            <!-- Scrollable expenses-->
+            <div class="scrollable-expenses">
+                <div id="expenses-root"></div>
+            </div>
 
             <!-- Add/Remove Buttons -->
             <div class="action-controls">

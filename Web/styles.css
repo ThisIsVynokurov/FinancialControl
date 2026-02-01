@@ -71,9 +71,10 @@ body {
 .app-container {
     max-width: var(--max-width);
     margin: 0 auto;
-    min-height: 100vh;
+    height: 100vh;
     display: flex;
     flex-direction: column;
+    overflow: hidden;
     background-color: var(--color-bg-primary);
     /* Safe area support for notch */
     padding-top: env(safe-area-inset-top);
@@ -145,11 +146,14 @@ body {
    ============================================ */
 
 .main-content {
-    flex: 1;
+    flex: 1 1 auto;
+    overflow: hidden;
     padding: 0 var(--spacing-xl);
     display: flex;
     flex-direction: column;
     gap: 10px;
+    position: relative;
+    min-height: 0;
 }
 
 /* ============================================
@@ -361,6 +365,7 @@ body {
     border-radius: var(--border-radius-lg);
     overflow: hidden;
     transition: all 0.3s ease;
+    margin-bottom: 10px;
 }
 
 .card-header {
@@ -420,6 +425,14 @@ body {
     padding: 0;
 }
 
+.card-content .transaction:not(.income):not(.total):nth-child(odd) {
+    background-color: var(--color-card-light)
+}
+
+.card-content .transaction:not(.income):not(.total):nth-child(even) {
+    background-color: var(--color-card-medium)
+}
+
 .transaction {
     display: flex;
     justify-content: space-between;
@@ -467,14 +480,29 @@ body {
 }
 
 /* ============================================
+   Scrollable Expenses
+   ============================================ */
+
+.scrollable-expenses {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    padding-bottom: 120px;
+}
+
+/* ============================================
    Action Controls
    ============================================ */
 
 .action-controls {
+    position: absolute;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
     display: flex;
     justify-content: center;
     gap: 68px;
-    margin: 10px 0 12px 0;
+    z-index: 20;
+    pointer-events: auto;
 }
 
 .control-btn {

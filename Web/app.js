@@ -16,6 +16,7 @@ function initializeApp() {
     setupNavigation();
     setupActionButtons();
     setupChartDots();
+    loadExpensesFromCSV();
 }
 
 /**
@@ -285,4 +286,146 @@ if (typeof module !== 'undefined' && module.exports) {
         setupActionButtons,
         setupChartDots
     };
+}
+
+/**
+ * Load the CSV file
+ */
+async function loadExpensesFromCSV() {
+    try {
+        const response = await fetch('final_dataset_with_comments(1-3).csv');
+        const text = await response.text();
+
+        const expenses = parseCSV(text);
+        const grouped = groupByDate(expenses);
+
+        renderExpensesCards(grouped);
+    } catch (e) {
+        console.error ('Failed to upload CSV: ', e);
+    }
+}
+
+/**
+ * Parse CSV into an array of expense objects
+ */
+function parseCSV(text) {
+    const lines = text.trim().split(/\r?\n/);
+    lines.shift();
+
+    return lines.map(line => {
+        const [datetime, amount, category, store, comment] = line.split(',');
+        const [datePart] = datetime.split(' ');
+
+        return {
+            datetime: datetime?.trim() ?? '',
+            date: datePart?.trim() ?? '',
+            amount: parseFloat(amount?.trim().replace(',', '.')) || 0,
+            category: category?.trim() ?? '',
+            store: store?.trim() ?? '',
+            comment: comment?.trim() ?? ''
+        };
+    });
+}
+
+/**
+ * Group expenses by date
+ */
+function groupByDate(expenses) {
+    return expenses.reduce((acc, exp) => {
+        acc[exp.date] ??= [];
+        acc[exp.date].push(exp);
+        return acc;
+    }, {});
+}
+
+/**
+ * Render all expense day cards
+ */
+function renderExpensesCards(groupedExpenses) {
+    const root = document.getElementById('expenses-root');
+    root.innerHTML = '';
+
+    const dates = Object.keys(groupedExpenses).sort((a, b) => b.localeCompare(a));
+
+    dates.forEach(date => {
+        root.appendChild(createDayCard(date, groupedExpenses[date]));
+    });
+
+    setupCardToggles();
+}
+
+/**
+ * Create a single expense card for one day
+ */
+function createDayCard(date, expenses) {
+    const section = document.createElement('section');
+    section.className = 'expenses-card';
+
+    const header = document.createElement('header');
+    header.className = 'card-header';
+    header.dataset.toggle = date;
+
+    header.innerHTML = `
+        <h2 class="card-title">${formatDate(date)}</h2>
+        <button class="toggle-btn">▽</button>
+    `;
+
+    const content = document.createElement('div');
+    content.className = 'card-content';
+    content.id = date;
+
+    let total = 0;
+
+    expenses.forEach(exp => {
+        total += exp.amount;
+        content.appendChild(createTransaction(exp));
+    });
+
+    content.appendChild(createTotal(total));
+
+    section.appendChild(header);
+    section.appendChild(content);
+
+    return section;
+}
+
+/**
+ * Create a transaction row
+ */
+function createTransaction(exp) {
+    const div = document.createElement('div');
+    div.className = `transaction ${exp.amount < 0 ? 'Light': 'income'}`;
+
+    div.innerHTML = `
+        <span class="transaction-desc">
+            ${exp.category}${exp.store ? ', ' + exp.store : ''}
+        </span>
+        <span class="transaction-amount">
+            ${exp.amount > 0 ? '+' : ''}${exp.amount.toFixed(2)} $
+        </span>
+    `;
+    return div;
+}
+
+/**
+ * Create a summary row
+ */
+function createTotal(total) {
+    const div = document.createElement('div');
+    div.className = 'transaction total';
+
+    div.innerHTML = `
+        <span class="transaction-desc">Усього</span>
+        <span class="transaction-amount">
+            ${total.toFixed(2)} ₴
+        </span>
+    `;
+    return div;
+}
+
+/**
+ * Format a date string for display
+ */
+function formatDate(dateStr) {
+    return dateStr;
 }
