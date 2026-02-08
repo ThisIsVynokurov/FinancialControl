@@ -169,6 +169,8 @@ function setupChartDots() {
     const dots = document.querySelectorAll('.dot');
     
     dots.forEach((dot, index) => {
+        const chart = chartRegistry[index];
+
         dot.addEventListener('click', () => {
             // Remove active class from all dots
             dots.forEach(d => d.classList.remove('active'));
@@ -178,7 +180,7 @@ function setupChartDots() {
             
             // Update chart view (in a real app, this would change the chart data)
             console.log(`Viewing chart page: ${index + 1}`);
-            updateChartView(index);
+            chart?.render();
         });
         
         // Add keyboard support
@@ -288,6 +290,31 @@ if (typeof module !== 'undefined' && module.exports) {
     };
 }
 
+let allExpenses = [];
+let chartRegistry = [];
+
+/**
+ * Create charts
+ */
+function createChartRegistry() {
+    return [
+        yearlyExpensesChart('2023'),
+        yearlyExpensesChart('2024'),
+        yearlyExpensesChart('2025'),
+        donutByCategoryChart('2024-05')
+    ];
+}
+
+/**
+ * Initialize charts
+ */
+function initCharts() {
+    chartRegistry = createChartRegistry(allExpenses);
+
+    setupChartDots();
+    chartRegistry[0]?.render();
+}
+
 /**
  * Load the CSV file
  */
@@ -296,10 +323,10 @@ async function loadExpensesFromCSV() {
         const response = await fetch('final_dataset_with_comments(1-3).csv');
         const text = await response.text();
 
-        const expenses = parseCSV(text);
-        const grouped = groupByDate(expenses);
+        allExpenses = parseCSV(text);
 
-        renderExpensesCards(grouped);
+        renderExpensesCards(groupByDate(allExpenses));
+        initCharts();
     } catch (e) {
         console.error ('Failed to upload CSV: ', e);
     }
@@ -428,4 +455,161 @@ function createTotal(total) {
  */
 function formatDate(dateStr) {
     return dateStr;
+}
+
+/**
+ * Yearly expenses chart config
+ */
+function yearlyExpensesChart(year) {
+    return {
+        label: `Витрати ${year}`,
+        render: () => renderChart(allExpenses, year)
+    };
+}
+
+/**
+ * Yearly expenses bar chart (grouped by month)
+ */
+function renderChart(expenses, year = '2023') {
+    const svg = d3.select('#charts');
+    svg.selectAll('*').remove();
+
+    const width = 340;
+    const height = 180;
+    const margin = {top: 30, right: 20, left: 60, bottom: 40};
+
+    svg.attr('width', width).attr('height', height);
+
+    const monthly = d3.rollups(
+        expenses.filter(d => d.amount < 0 && d.date.startsWith(year)),
+        v => d3.sum(v, d => Math.abs(d.amount)),
+        d => d.date.slice(0, 7)
+    )
+    .map(([month, total]) => ({month, total}))
+    .sort((a, b) => a.month.localeCompare(b.month));
+
+    if (!monthly.length) return;
+
+    const x = d3.scaleBand()
+        .domain(monthly.map(d => d.month))
+        .range([margin.left, width - margin.right])
+        .padding(0.25);
+    
+    const y = d3.scaleLinear()
+        .domain([0, d3.max(monthly, d => d.total)])
+        .nice()
+        .range([height - margin.bottom, margin.top]);
+
+    svg.selectAll('rect')
+        .data(monthly)
+        .enter()
+        .append('rect')
+        .attr('x', d => x(d.month))
+        .attr('y', d => y(d.total))
+        .attr('width', x.bandwidth())
+        .attr('height', d => y(0) - y(d.total))
+        .attr('rx', 4)
+        .attr('fill', '#E96657');
+
+    svg.append('g')
+        .attr('transform', `translate(0,${height - margin.bottom})`)
+        .call(d3.axisBottom(x))
+        .selectAll('text')
+        .attr('transform', 'rotate(-30)')
+        .style('text-anchor', 'end');
+
+    svg.append('g')
+        .attr('transform', `translate(${margin.left},0)`)
+        .call(d3.axisLeft(y).ticks(4).tickFormat(d => `${Math.round(d)} $`));
+
+    svg.append('text')
+        .attr('x', width / 2)
+        .attr('y', margin.top - 10)
+        .attr('text-anchor', 'middle')
+        .text(`Витрати за ${year} рік`)
+        .style("font-weight", "bold")
+        .attr("fill", "teal");
+}
+
+/**
+ * Monthly category donut chart config
+ */
+function donutByCategoryChart(month) {
+    return {
+        label: `Витрати по категоріях ${month}`,
+        render: () => renderDonutChart(allExpenses, month)
+    };
+}
+
+/**
+ * Monthly expenses donut chart (grouped by category)
+ */
+function renderDonutChart(expenses, month) {
+    const svg = d3.select('#charts');
+    svg.selectAll('*').remove();
+
+    const width = 320;
+    const height = 220;
+    const margin = 10;
+    const radius = Math.min(width, height) / 2.7 - margin;
+
+    const g = svg.attr('width', width).attr('height', height).append('g').attr('transform', `translate(${width/2}, ${height/2 + 15})`);
+
+    const filtered = expenses.filter(d => d.amount < 0 && d.date.startsWith(month));
+
+    const byCategory = d3.rollups(
+        filtered,
+        v => d3.sum(v, d => Math.abs(d.amount)),
+        d => d.category
+    )
+    .map(([category, total]) => ({category, total}));
+
+    byCategory.sort((a, b) => b.total - a.total);
+
+    const topN = 4;
+    const topCategories = byCategory.slice(0, topN);
+    const otherCategories = byCategory.slice(topN);
+
+    if (otherCategories.length > 0) {
+        const otherTotal = otherCategories.reduce((sum, d) => sum + d.total, 0);
+        topCategories.push({category: 'Інші', total: otherTotal});
+    }
+
+    const color = d3.scaleOrdinal()
+        .domain(topCategories.map(d => d.category))
+        .range(['#00C591', '#4D9783', '#99C3B8', '#66A695', '#C5E1C8']);
+
+    const pie = d3.pie()
+        .value(d => d.total)(topCategories);
+
+    const arc = d3.arc()
+        .innerRadius(radius * 0.5)
+        .outerRadius(radius);
+
+    g.selectAll('path')
+        .data(pie)
+        .enter()
+        .append('path')
+        .attr('d', arc)
+        .attr('fill', d => color(d.data.category))
+        .attr('stroke', '#fff')
+        .attr('stroke-width', 2);
+
+    g.selectAll('text')
+        .data(pie)
+        .enter()
+        .append('text')
+        .attr('transform', d => `translate(${arc.centroid(d)})`)
+        .attr('text-anchor', 'middle')
+        .attr('alignment-baseline', 'middle')
+        .style('font-size', '10px')
+        .text(d => d.data.category);
+
+    svg.append('text')
+        .attr('x', width/2)
+        .attr('y', 30)
+        .attr('text-anchor', 'middle')
+        .text(`Категорії витрат за ${month}`)
+        .style("font-weight", "bold")
+        .attr("fill", "teal");
 }
