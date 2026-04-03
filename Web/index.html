@@ -48,6 +48,35 @@
                 </div>
             </section>
 
+            <!-- Settings menu for CVD -->
+            <div id="cvd-overlay" class="menu-overlay"></div>
+            <div id="cvd-settings-menu" class="cvd-menu">
+                <div class="cvd-menu-header">Налаштування доступності (CVD)</div>
+                
+                <div class="cvd-menu-row">
+                    <span class="cvd-label">Тільки графіки</span>
+                    <label class="switch">
+                        <input type="checkbox" id="cvd-charts-only">
+                        <span class="slider"></span>
+                    </label>
+                </div>
+
+                <div class="cvd-menu-row">
+                    <span class="cvd-label">Уся сторінка</span>
+                    <label class="switch">
+                        <input type="checkbox" id="cvd-all-page">
+                        <span class="slider"></span>
+                    </label>
+                </div>
+
+                <div class="cvd-type-grid">
+                    <button class="type-btn active" data-type="normal">Normal</button>
+                    <button class="type-btn" data-type="protanopia">Protanopia</button>
+                    <button class="type-btn" data-type="deuteranopia">Deuteranopia</button>
+                    <button class="type-btn" data-type="tritanopia">Tritanopia</button>
+                </div>
+            </div>
+
             <!-- Chart Section -->
             <section class="chart-section">
                 <div class="chart-container">
@@ -112,6 +141,6 @@
         <div class="bottom-indicator"></div>
     </div>
 
-    <script src="app.js"></script>
+    <script type = "module" src="app.js"></script>
 </body>
 </html>

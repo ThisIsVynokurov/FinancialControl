@@ -3,6 +3,8 @@
  * Minimal JavaScript for UI interactions
  */
 
+import { applyCVD, resetCVD, CVD_TYPES } from "./cvd-lib/index.js";
+
 // Wait for DOM to be fully loaded
 document.addEventListener('DOMContentLoaded', () => {
     initializeApp();
@@ -18,6 +20,15 @@ function initializeApp() {
     setupChartDots();
     loadExpensesFromCSV();
 }
+
+/**
+ * Global state object for CVD features
+ */
+const cvdState = {
+    isActive: false,
+    scope: 'charts',
+    type: CVD_TYPES.PROTANOPIA
+};
 
 /**
  * Setup collapsible expense cards
@@ -110,20 +121,26 @@ function showNavigationFeedback(target) {
  * Setup action control buttons (add/remove transactions)
  */
 function setupActionButtons() {
+    const settingsBtn = document.querySelector('[aria-label="Налаштування"]');
+    const menu = document.getElementById('cvd-settings-menu');
+    const overlay = document.getElementById('cvd-overlay');
+
+    if (settingsBtn && menu) {
+        settingsBtn.addEventListener('click', () => {
+            menu.classList.toggle('active');
+            overlay.style.display = menu.classList.contains('active') ? 'block' : 'none';
+        });
+
+        overlay.addEventListener('click', () => {
+            menu.classList.remove('active');
+            overlay.style.display = 'none';
+        });
+    }
+    
+    setupCvdControls();
+
     const addBtn = document.querySelector('.add-btn');
-    const removeBtn = document.querySelector('.remove-btn');
-    
-    if (addBtn) {
-        addBtn.addEventListener('click', () => {
-            handleAddTransaction();
-        });
-    }
-    
-    if (removeBtn) {
-        removeBtn.addEventListener('click', () => {
-            handleRemoveTransaction();
-        });
-    }
+    if (addBtn) addBtn.addEventListener('click', handleAddTransaction);
 }
 
 /**
@@ -288,6 +305,112 @@ if (typeof module !== 'undefined' && module.exports) {
         setupActionButtons,
         setupChartDots
     };
+}
+
+/**
+ * Set up event listeners for CVD control elements in the settings menu
+ * Synchronizes interface toggles and buttons with the global CVD state
+ */
+function setupCvdControls() {
+    const chartsToggle = document.getElementById('cvd-charts-only');
+    const allPageToggle = document.getElementById('cvd-all-page');
+    const typeButtons = document.querySelectorAll('.type-btn');
+
+    const updateTypeButtonsUI = (activeType) => {
+        typeButtons.forEach(btn => {
+            btn.classList.toggle('active', btn.dataset.type === activeType);
+        });
+    };
+
+    chartsToggle.addEventListener('change', (e) => {
+        if (e.target.checked) {
+            cvdState.isActive = true;
+            cvdState.scope = 'charts';
+            allPageToggle.checked = false;
+            
+
+            if (cvdState.type === 'normal' || !cvdState.type) {
+                cvdState.type = CVD_TYPES.PROTANOPIA;
+            }
+            updateTypeButtonsUI(cvdState.type.toLowerCase());
+        } else {
+            if (!allPageToggle.checked) {
+                cvdState.isActive = false;
+                updateTypeButtonsUI('normal');
+            }
+        }
+        refreshCVD();
+    });
+
+    allPageToggle.addEventListener('change', (e) => {
+        if (e.target.checked) {
+            cvdState.isActive = true;
+            cvdState.scope = 'all';
+            chartsToggle.checked = false;
+
+            if (cvdState.type === 'normal' || !cvdState.type) {
+                cvdState.type = CVD_TYPES.PROTANOPIA;
+            }
+            updateTypeButtonsUI(cvdState.type.toLowerCase());
+        } else {
+            if (!chartsToggle.checked) {
+                cvdState.isActive = false;
+                updateTypeButtonsUI('normal');
+            }
+        }
+        refreshCVD();
+    });
+
+    typeButtons.forEach(btn => {
+        btn.addEventListener('click', () => {
+            const type = btn.dataset.type;
+            
+            if (type === 'normal') {
+                cvdState.isActive = false;
+                chartsToggle.checked = false;
+                allPageToggle.checked = false;
+                updateTypeButtonsUI('normal');
+            } else {
+                cvdState.type = CVD_TYPES[type.toUpperCase()];
+                
+                if (!cvdState.isActive) {
+                    cvdState.isActive = true;
+                    cvdState.scope = 'charts';
+                    chartsToggle.checked = true;
+                }
+                updateTypeButtonsUI(type);
+            }
+            refreshCVD();
+        });
+    });
+}
+
+/**
+ * Update the user interface by applying or resetting CVD filters based on current state 
+ */
+function refreshCVD() {
+    const selector = `
+        body, .app-container, .expenses-card, .card-header,
+        .transaction, .control-btn, .add-btn, .remove-btn,
+        .chart-container, .action-buttons-pill
+    `;
+
+    resetCVD();
+
+    if (!cvdState.isActive) return;
+
+    if (cvdState.scope === 'charts') {
+        applyCVD({
+            svgSelector: "#charts rect, #charts path, #charts text",
+            type: cvdState.type
+        });
+    } else {
+        applyCVD({
+            htmlSelector: selector,
+            svgSelector: "#charts rect, #charts path, #charts text",
+            type: cvdState.type
+        });
+    }
 }
 
 let allExpenses = [];
@@ -529,6 +652,10 @@ function renderChart(expenses, year = '2023') {
         .text(`Витрати за ${year} рік`)
         .style("font-weight", "bold")
         .attr("fill", "teal");
+
+    requestAnimationFrame(() => {
+        if (cvdState.isActive) refreshCVD();
+    });
 }
 
 /**
@@ -612,4 +739,8 @@ function renderDonutChart(expenses, month) {
         .text(`Категорії витрат за ${month}`)
         .style("font-weight", "bold")
         .attr("fill", "teal");
+
+    requestAnimationFrame(() => {
+        if (cvdState.isActive) refreshCVD();
+    });
 }
