@@ -1,0 +1,22 @@
+# System and tooling requirements for GreenPlus (Expo React Native)
+
+# Core runtime
+node>=20.0.0
+npm>=10.0.0
+git>=2.40.0
+
+# Expo / build tooling
+expo-cli>=0.20.0
+eas-cli>=10.0.0
+
+# Android build prerequisites (for APK)
+java-jdk==17
+android-studio>=2023.1
+android-sdk-platform>=34
+android-build-tools>=34.0.0
+android-platform-tools>=34.0.0
+
+# Notes
+# - JavaScript dependencies are managed in package.json/package-lock.json.
+# - Install project dependencies with: npm install
+# - Build APK with EAS: eas build -p android --profile preview
