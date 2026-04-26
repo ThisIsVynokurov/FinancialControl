@@ -1,24 +1,42 @@
+import MonthlyBarChart from "@/components/MonthlyBarChart";
+import MonthlyDonutChart from "@/components/MonthlyDonutChart";
 import TransactionItem from "@/components/TransactionItem";
 import { listTransactions } from "@/db/repository";
 import type { TransactionRecord } from "@/types/models";
-import { DrawerActions, useFocusEffect, useNavigation } from "@react-navigation/native";
+import { useFocusEffect } from "@react-navigation/native";
 import { useRouter } from "expo-router";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import {
 	ActivityIndicator,
-	Alert,
+	Dimensions,
 	Image,
+	NativeScrollEvent,
+	NativeSyntheticEvent,
 	Pressable,
 	ScrollView,
 	StyleSheet,
 	Text,
 	View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 
 const logoIcon = require("../../icons/logo.png");
-const menuIcon = require("../../icons/menu.png");
 const settingsIcon = require("../../icons/settings.png");
+const ACTION_CONTROLS_BOTTOM_OFFSET = 32;
+
+const SCREEN_WIDTH = Dimensions.get("window").width;
+const CARD_HORIZONTAL_PADDING = 16;
+const CARD_WIDTH = SCREEN_WIDTH - CARD_HORIZONTAL_PADDING * 2;
+
+type CardType = "bar-expense" | "bar-income" | "donut-expense" | "donut-income";
+const CARD_TYPES: CardType[] = ["bar-expense", "bar-income", "donut-expense", "donut-income"];
+
+const CARD_LABELS: Record<CardType, string> = {
+	"bar-expense": "Expenses",
+	"bar-income": "Income",
+	"donut-expense": "Expenses by category",
+	"donut-income": "Income by category",
+};
 
 interface DailyGroup {
 	date: string;
@@ -32,23 +50,24 @@ function formatTotal(value: number): string {
 
 function formatDateLabel(date: string): string {
 	const parts = date.split("-");
-	if (parts.length !== 3) {
-		return date;
-	}
-
+	if (parts.length !== 3) return date;
 	return `${parts[2]}.${parts[1]}.${parts[0]}`;
+}
+
+function formatMonthLabel(month: string): string {
+	const [year, m] = month.split("-");
+	const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+	return `${months[Number(m) - 1]} ${year}`;
 }
 
 function groupByDate(transactions: TransactionRecord[]): DailyGroup[] {
 	const map = new Map<string, TransactionRecord[]>();
-
 	for (const transaction of transactions) {
 		const dateKey = transaction.datetime.split(" ")[0] ?? transaction.datetime;
 		const items = map.get(dateKey) ?? [];
 		items.push(transaction);
 		map.set(dateKey, items);
 	}
-
 	return [...map.entries()]
 		.sort(([a], [b]) => b.localeCompare(a))
 		.map(([date, items]) => ({
@@ -58,39 +77,13 @@ function groupByDate(transactions: TransactionRecord[]): DailyGroup[] {
 		}));
 }
 
-function buildChartBars(transactions: TransactionRecord[]) {
-	const monthTotals = new Map<string, number>();
-
-	for (const transaction of transactions) {
-		if (transaction.amount >= 0) {
-			continue;
-		}
-
-		const monthKey = transaction.datetime.slice(0, 7);
-		monthTotals.set(
-			monthKey,
-			(monthTotals.get(monthKey) ?? 0) + Math.abs(transaction.amount),
-		);
-	}
-
-	const entries = [...monthTotals.entries()]
-		.sort(([a], [b]) => a.localeCompare(b))
-		.slice(-6);
-
-	const maxValue = entries.reduce((max, [, value]) => Math.max(max, value), 1);
-
-	return entries.map(([month, total]) => ({
-		label: month.slice(5),
-		total,
-		ratio: total / maxValue,
-	}));
-}
-
 export default function HomeScreen() {
 	const router = useRouter();
-	const navigation = useNavigation();
+	const insets = useSafeAreaInsets();
 	const [transactions, setTransactions] = useState<TransactionRecord[]>([]);
 	const [isLoading, setIsLoading] = useState(true);
+	const [activeIndex, setActiveIndex] = useState(0);
+	const chartScrollRef = useRef<ScrollView>(null);
 
 	const loadTransactions = useCallback(async () => {
 		try {
@@ -109,14 +102,19 @@ export default function HomeScreen() {
 		}, [loadTransactions]),
 	);
 
-	const groupedTransactions = useMemo(
-		() => groupByDate(transactions),
-		[transactions],
-	);
-	const chartBars = useMemo(() => buildChartBars(transactions), [transactions]);
+	const groupedTransactions = useMemo(() => groupByDate(transactions), [transactions]);
 
-	const openDrawer = () => {
-		navigation.dispatch(DrawerActions.openDrawer());
+	const chartMonths = useMemo(() => {
+		const set = new Set<string>();
+		for (const t of transactions) set.add(t.datetime.slice(0, 7));
+		return [...set].sort().reverse();
+	}, [transactions]);
+
+	const totalCards = chartMonths.length * CARD_TYPES.length;
+
+	const onChartScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+		const x = e.nativeEvent.contentOffset.x;
+		setActiveIndex(Math.round(x / CARD_WIDTH));
 	};
 
 	return (
@@ -126,17 +124,8 @@ export default function HomeScreen() {
 					<View style={styles.logoCircle}>
 						<Image source={logoIcon} style={styles.logoImage} />
 					</View>
-
 					<Text style={styles.screenTitle}>Home</Text>
-
-					<View style={styles.actionsPill}>
-						<Pressable
-							onPress={openDrawer}
-							style={({ pressed }) => [styles.iconButton, pressed && styles.iconButtonPressed]}
-						>
-							<Image source={menuIcon} style={styles.actionIcon} />
-						</Pressable>
-
+					<View style={styles.settingsSlot}>
 						<Pressable
 							onPress={() => router.push("/settings")}
 							style={({ pressed }) => [styles.iconButton, pressed && styles.iconButtonPressed]}
@@ -146,48 +135,72 @@ export default function HomeScreen() {
 					</View>
 				</View>
 
-				<View style={styles.chartCard}>
-					<Text style={styles.chartTitle}>Monthly expenses</Text>
-					{chartBars.length ? (
-						<View style={styles.chartBarsRow}>
-							{chartBars.map((bar) => (
-								<View key={`${bar.label}-${bar.total}`} style={styles.barWrapper}>
-									<View style={styles.barBackground}>
-										<View
-											style={[
-												styles.barFill,
-												{ height: `${Math.max(8, bar.ratio * 100)}%` },
-											]}
-										/>
-									</View>
-									<Text style={styles.barLabel}>{bar.label}</Text>
+				<View style={styles.chartsSection}>
+					<ScrollView
+						ref={chartScrollRef}
+						horizontal
+						pagingEnabled
+						showsHorizontalScrollIndicator={false}
+						onMomentumScrollEnd={onChartScroll}
+						decelerationRate="fast"
+						snapToInterval={CARD_WIDTH}
+						snapToAlignment="start"
+					>
+						{chartMonths.map((month) => {
+							const monthTransactions = transactions.filter(
+								(t) => t.datetime.slice(0, 7) === month,
+							);
+
+							return CARD_TYPES.map((cardType) => (
+								<View key={`${month}-${cardType}`} style={[styles.chartCard, { width: CARD_WIDTH }]}>
+									<Text style={styles.chartMonthLabel}>
+										{formatMonthLabel(month)} · {CARD_LABELS[cardType]}
+									</Text>
+
+									{cardType === "bar-expense" && (
+										<MonthlyBarChart transactions={monthTransactions} mode="expense" />
+									)}
+									{cardType === "bar-income" && (
+										<MonthlyBarChart transactions={monthTransactions} mode="income" />
+									)}
+									{cardType === "donut-expense" && (
+										<MonthlyDonutChart transactions={monthTransactions} mode="expense" />
+									)}
+									{cardType === "donut-income" && (
+										<MonthlyDonutChart transactions={monthTransactions} mode="income" />
+									)}
 								</View>
+							));
+						})}
+					</ScrollView>
+
+					{totalCards > 0 && (
+						<View style={styles.dots}>
+							{Array.from({ length: totalCards }).map((_, i) => (
+								<View key={i} style={[styles.dot, activeIndex === i && styles.dotActive]} />
 							))}
 						</View>
-					) : (
-						<Text style={styles.chartPlaceholder}>No chart data yet</Text>
 					)}
 				</View>
 
 				<ScrollView contentContainerStyle={styles.listContent} style={styles.listArea}>
-					{isLoading ? (
+					{isLoading && (
 						<View style={styles.loadingInline}>
 							<ActivityIndicator color="#4D9783" />
 						</View>
-					) : null}
+					)}
 
-					{!isLoading && groupedTransactions.length === 0 ? (
+					{!isLoading && groupedTransactions.length === 0 && (
 						<View style={styles.emptyCard}>
 							<Text style={styles.emptyText}>No transactions yet</Text>
 						</View>
-					) : null}
+					)}
 
 					{groupedTransactions.map((group) => (
 						<View key={group.date} style={styles.dayCard}>
 							<View style={styles.dayHeader}>
 								<Text style={styles.dayTitle}>{formatDateLabel(group.date)}</Text>
 							</View>
-
 							<View style={styles.dayContent}>
 								{group.items.map((transaction, index) => (
 									<TransactionItem
@@ -202,7 +215,6 @@ export default function HomeScreen() {
 										transaction={transaction}
 									/>
 								))}
-
 								<View style={styles.totalRow}>
 									<Text style={styles.totalLabel}>Total</Text>
 									<Text style={styles.totalValue}>{formatTotal(group.total)}</Text>
@@ -212,14 +224,13 @@ export default function HomeScreen() {
 					))}
 				</ScrollView>
 
-				<View style={styles.actionControls}>
+				<View style={[styles.actionControls, { bottom: insets.bottom + ACTION_CONTROLS_BOTTOM_OFFSET }]}>
 					<Pressable
-						onPress={() => Alert.alert("Delete", "Delete flow can be added next")}
+						onPress={() => router.push("/expense")}
 						style={({ pressed }) => [styles.controlButton, pressed && styles.controlButtonPressed]}
 					>
 						<Text style={styles.controlButtonText}>-</Text>
 					</Pressable>
-
 					<Pressable
 						onPress={() => router.push("/add")}
 						style={({ pressed }) => [styles.controlButton, pressed && styles.controlButtonPressed]}
@@ -240,7 +251,7 @@ const styles = StyleSheet.create({
 	container: {
 		backgroundColor: "#E8E9D4",
 		flex: 1,
-		paddingHorizontal: 16,
+		paddingHorizontal: CARD_HORIZONTAL_PADDING,
 		paddingTop: 12,
 	},
 	topActions: {
@@ -270,16 +281,11 @@ const styles = StyleSheet.create({
 		marginHorizontal: 12,
 		textAlign: "center",
 	},
-	actionsPill: {
+	settingsSlot: {
 		alignItems: "center",
-		backgroundColor: "rgba(179, 210, 202, 0.85)",
-		borderRadius: 32,
-		flexDirection: "row",
-		gap: 10,
 		height: 64,
-		justifyContent: "space-between",
-		paddingHorizontal: 8,
-		width: 152,
+		justifyContent: "center",
+		width: 64,
 	},
 	iconButton: {
 		alignItems: "center",
@@ -300,65 +306,45 @@ const styles = StyleSheet.create({
 		opacity: 0.85,
 		transform: [{ scale: 0.97 }],
 	},
-	chartCard: {
-		backgroundColor: "#CDE1DC",
-		borderColor: "#99C3B8",
-		borderRadius: 18,
-		borderWidth: 3,
+	chartsSection: {
 		marginTop: 12,
-		padding: 12,
 	},
-	chartTitle: {
+	chartCard: {
+		minHeight: 260,
+	},
+	chartMonthLabel: {
 		color: "#1D1B20",
-		fontSize: 14,
-		fontWeight: "700",
-		marginBottom: 10,
-	},
-	chartBarsRow: {
-		alignItems: "flex-end",
-		flexDirection: "row",
-		gap: 12,
-		height: 120,
-		justifyContent: "space-between",
-	},
-	barWrapper: {
-		alignItems: "center",
-		flex: 1,
-		gap: 6,
-	},
-	barBackground: {
-		alignItems: "center",
-		backgroundColor: "rgba(153, 195, 184, 0.6)",
-		borderRadius: 8,
-		display: "flex",
-		flexDirection: "column",
-		height: 95,
-		justifyContent: "flex-end",
-		overflow: "hidden",
-		width: 20,
-	},
-	barFill: {
-		backgroundColor: "#E96657",
-		borderRadius: 8,
-		width: "100%",
-	},
-	barLabel: {
-		color: "#1D1B20",
-		fontSize: 11,
-		fontWeight: "600",
-	},
-	chartPlaceholder: {
-		color: "#4F595A",
 		fontSize: 13,
+		fontWeight: "700",
+		marginBottom: 6,
 		textAlign: "center",
+	},
+	dots: {
+		alignItems: "center",
+		flexDirection: "row",
+		flexWrap: "wrap",
+		justifyContent: "center",
+		gap: 5,
+		marginTop: 8,
+		marginBottom: 4,
+	},
+	dot: {
+		backgroundColor: "#99C3B8",
+		borderRadius: 4,
+		height: 6,
+		width: 6,
+	},
+	dotActive: {
+		backgroundColor: "#4D9783",
+		width: 18,
 	},
 	listArea: {
 		flex: 1,
-		marginTop: 12,
 	},
 	listContent: {
 		gap: 10,
 		paddingBottom: 140,
+		paddingTop: 4,
 	},
 	loadingInline: {
 		alignItems: "center",
