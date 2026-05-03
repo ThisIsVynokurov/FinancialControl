@@ -1,11 +1,22 @@
 import MonthlyBarChart from "@/components/MonthlyBarChart";
 import MonthlyDonutChart from "@/components/MonthlyDonutChart";
 import TransactionItem from "@/components/TransactionItem";
-import { listTransactions } from "@/db/repository";
-import type { TransactionRecord } from "@/types/models";
+import BottomPrimaryNav, { PRIMARY_BOTTOM_NAV_HEIGHT } from "@/components/ui/BottomPrimaryNav";
+import AppRoundButton from "@/components/ui/AppRoundButton";
+import { appTheme, getConnectionStateColor } from "@/constants/theme";
+import { useRealtimeUpdates } from "@/context/RealtimeUpdatesContext";
+import {
+	countUnreadNotifications,
+	createNotification,
+	listMonthlyGoals,
+	listTransactions,
+} from "@/db/repository";
+import { checkMonthlyGoals } from "@/services/goalAnalysis";
+import type { MonthlyGoalRecord, TransactionRecord } from "@/types/models";
+import { SocketConnectionState } from "@/types/realtime";
 import { useFocusEffect } from "@react-navigation/native";
 import { useRouter } from "expo-router";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
 	ActivityIndicator,
 	Dimensions,
@@ -22,11 +33,13 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 
 const logoIcon = require("../../icons/logo.png");
 const settingsIcon = require("../../icons/settings.png");
-const ACTION_CONTROLS_BOTTOM_OFFSET = 32;
+const notificationIcon = require("../../icons/notification.png");
+const ACTION_CONTROLS_BOTTOM_OFFSET = PRIMARY_BOTTOM_NAV_HEIGHT + 26;
 
 const SCREEN_WIDTH = Dimensions.get("window").width;
 const CARD_HORIZONTAL_PADDING = 16;
 const CARD_WIDTH = SCREEN_WIDTH - CARD_HORIZONTAL_PADDING * 2;
+const TOAST_DURATION_MS = 2500;
 
 type CardType = "bar-expense" | "bar-income" | "donut-expense" | "donut-income";
 const CARD_TYPES: CardType[] = ["bar-expense", "bar-income", "donut-expense", "donut-income"];
@@ -44,7 +57,7 @@ interface DailyGroup {
 	total: number;
 }
 
-function formatTotal(value: number): string {
+function formatCurrency(value: number): string {
 	return `${value.toFixed(2)} $`;
 }
 
@@ -77,20 +90,55 @@ function groupByDate(transactions: TransactionRecord[]): DailyGroup[] {
 		}));
 }
 
+function formatConnectionLabel(connectionState: SocketConnectionState): string {
+	if (connectionState === SocketConnectionState.Connected) {
+		return "Connected";
+	}
+
+	if (connectionState === SocketConnectionState.Connecting) {
+		return "Connecting";
+	}
+
+	if (connectionState === SocketConnectionState.Reconnecting) {
+		return "Reconnecting";
+	}
+
+	return "Disconnected";
+}
+
+function getCurrentMonthKey(): string {
+	const date = new Date();
+	const month = String(date.getMonth() + 1).padStart(2, "0");
+	return `${date.getFullYear()}-${month}`;
+}
+
 export default function HomeScreen() {
 	const router = useRouter();
 	const insets = useSafeAreaInsets();
+	const { connectionState, latestServerEvent } = useRealtimeUpdates();
 	const [transactions, setTransactions] = useState<TransactionRecord[]>([]);
+	const [monthlyGoals, setMonthlyGoals] = useState<MonthlyGoalRecord[]>([]);
 	const [isLoading, setIsLoading] = useState(true);
 	const [activeIndex, setActiveIndex] = useState(0);
-	const chartScrollRef = useRef<ScrollView>(null);
+	const [toastMessage, setToastMessage] = useState<string | null>(null);
+	const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
+	const toastTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+	const hasMountedRef = useRef(false);
+	const lastAlertSignatureRef = useRef<string | null>(null);
+	const previousEventKeyRef = useRef<string | null>(null);
 
-	const loadTransactions = useCallback(async () => {
+	const loadHomeData = useCallback(async () => {
 		try {
-			const localTransactions = await listTransactions();
+			const [localTransactions, savedGoals, unreadCount] = await Promise.all([
+				listTransactions(),
+				listMonthlyGoals(getCurrentMonthKey()),
+				countUnreadNotifications(),
+			]);
 			setTransactions(localTransactions);
+			setMonthlyGoals(savedGoals);
+			setUnreadNotificationCount(unreadCount);
 		} catch (error) {
-			console.log("[home] failed to load transactions", error);
+			console.log("[home] failed to load home data", error);
 		} finally {
 			setIsLoading(false);
 		}
@@ -98,103 +146,219 @@ export default function HomeScreen() {
 
 	useFocusEffect(
 		useCallback(() => {
-			void loadTransactions();
-		}, [loadTransactions]),
+			void loadHomeData();
+		}, [loadHomeData]),
 	);
 
 	const groupedTransactions = useMemo(() => groupByDate(transactions), [transactions]);
 
 	const chartMonths = useMemo(() => {
 		const set = new Set<string>();
-		for (const t of transactions) set.add(t.datetime.slice(0, 7));
+		for (const transaction of transactions) {
+			set.add(transaction.datetime.slice(0, 7));
+		}
 		return [...set].sort().reverse();
 	}, [transactions]);
 
+	const currentMonthKey = useMemo(() => getCurrentMonthKey(), []);
 	const totalCards = chartMonths.length * CARD_TYPES.length;
+	const connectionColor = getConnectionStateColor(connectionState);
+	const latestServerEventKey = latestServerEvent
+		? `${latestServerEvent.type}:${latestServerEvent.receivedAt}`
+		: null;
 
-	const onChartScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-		const x = e.nativeEvent.contentOffset.x;
+	const onChartScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+		const x = event.nativeEvent.contentOffset.x;
 		setActiveIndex(Math.round(x / CARD_WIDTH));
 	};
+
+	useEffect(() => {
+		if (connectionState !== SocketConnectionState.Connected) {
+			lastAlertSignatureRef.current = null;
+		}
+	}, [connectionState]);
+
+	useEffect(() => {
+		if (!hasMountedRef.current) {
+			hasMountedRef.current = true;
+			previousEventKeyRef.current = latestServerEventKey;
+			return;
+		}
+
+		if (
+			!latestServerEvent ||
+			!latestServerEventKey ||
+			latestServerEventKey === previousEventKeyRef.current
+		) {
+			return;
+		}
+
+		previousEventKeyRef.current = latestServerEventKey;
+
+		if (latestServerEvent.type !== "goals_check_requested") {
+			return;
+		}
+
+		const goalAlerts = checkMonthlyGoals(monthlyGoals, transactions, currentMonthKey);
+		if (!goalAlerts.length) {
+			lastAlertSignatureRef.current = null;
+			return;
+		}
+
+		const alertSignature = goalAlerts
+			.map((alert) => `${alert.goalId}:${alert.status}:${alert.progressPercent}`)
+			.join("|");
+		if (alertSignature === lastAlertSignatureRef.current) {
+			return;
+		}
+
+		lastAlertSignatureRef.current = alertSignature;
+		setToastMessage(goalAlerts[0].message);
+
+		if (toastTimeoutRef.current) {
+			clearTimeout(toastTimeoutRef.current);
+		}
+
+		toastTimeoutRef.current = setTimeout(() => {
+			setToastMessage(null);
+			toastTimeoutRef.current = null;
+		}, TOAST_DURATION_MS);
+
+		for (const alert of goalAlerts) {
+			void createNotification({
+				title: alert.title,
+				message: alert.message,
+				severity: alert.severity === "critical" ? "critical" : "warning",
+				category: alert.goalType === "category_limit" ? alert.title : "",
+				relatedGoalId: alert.goalId,
+				dedupKey: `${alert.goalId}:${alert.severity}:${currentMonthKey}`,
+			}).then((created) => {
+				if (created) {
+					setUnreadNotificationCount((prev) => prev + 1);
+				}
+			});
+		}
+	}, [currentMonthKey, latestServerEvent, latestServerEventKey, monthlyGoals, transactions]);
+
+	useEffect(() => {
+		return () => {
+			if (toastTimeoutRef.current) {
+				clearTimeout(toastTimeoutRef.current);
+				toastTimeoutRef.current = null;
+			}
+		};
+	}, []);
 
 	return (
 		<SafeAreaView edges={["top", "left", "right"]} style={styles.safeArea}>
 			<View style={styles.container}>
+				{toastMessage ? (
+					<View pointerEvents="none" style={styles.toastBanner}>
+						<Text style={styles.toastText}>{toastMessage}</Text>
+					</View>
+				) : null}
+
 				<View style={styles.topActions}>
 					<View style={styles.logoCircle}>
 						<Image source={logoIcon} style={styles.logoImage} />
 					</View>
-					<Text style={styles.screenTitle}>Home</Text>
-					<View style={styles.settingsSlot}>
-						<Pressable
+					<View style={styles.titleBlock}>
+						<Text style={styles.screenTitle}>Home</Text>
+						<View style={[styles.connectionBadge, { borderColor: connectionColor }]}>
+							<View style={[styles.connectionDot, { backgroundColor: connectionColor }]} />
+							<Text style={[styles.connectionText, { color: connectionColor }]}>
+								{formatConnectionLabel(connectionState)}
+							</Text>
+						</View>
+					</View>
+					<View style={styles.rightSlot}>
+						<View style={styles.notifButtonWrapper}>
+							<AppRoundButton
+								accessibilityLabel="Open Notifications"
+								imageSource={notificationIcon}
+								onPress={() => router.push("/notifications")}
+							/>
+							{unreadNotificationCount > 0 ? (
+								<View style={[styles.notifBadge, styles.notifBadgeActive]} testID="notification-badge-active">
+									<Text style={styles.notifBadgeText}>
+										{unreadNotificationCount > 9 ? "9+" : unreadNotificationCount}
+									</Text>
+								</View>
+							) : null}
+						</View>
+						<AppRoundButton
+							accessibilityLabel="Open Settings"
+							imageSource={settingsIcon}
 							onPress={() => router.push("/settings")}
-							style={({ pressed }) => [styles.iconButton, pressed && styles.iconButtonPressed]}
-						>
-							<Image source={settingsIcon} style={styles.actionIcon} />
-						</Pressable>
+						/>
 					</View>
 				</View>
 
-				<View style={styles.chartsSection}>
-					<ScrollView
-						ref={chartScrollRef}
-						horizontal
-						pagingEnabled
-						showsHorizontalScrollIndicator={false}
-						onMomentumScrollEnd={onChartScroll}
-						decelerationRate="fast"
-						snapToInterval={CARD_WIDTH}
-						snapToAlignment="start"
-					>
-						{chartMonths.map((month) => {
-							const monthTransactions = transactions.filter(
-								(t) => t.datetime.slice(0, 7) === month,
-							);
+				<ScrollView
+					contentContainerStyle={styles.mainScrollContent}
+					keyboardShouldPersistTaps="handled"
+					style={styles.mainScroll}
+					testID="home-main-scroll"
+				>
+					<View style={styles.chartsSection} testID="home-charts-section">
+						<Text style={styles.sectionHeading}>Monthly expenses</Text>
+						<ScrollView
+							horizontal
+							pagingEnabled
+							showsHorizontalScrollIndicator={false}
+							onMomentumScrollEnd={onChartScroll}
+							decelerationRate="fast"
+							snapToInterval={CARD_WIDTH}
+							snapToAlignment="start"
+						>
+							{chartMonths.map((month) => {
+								const monthTransactions = transactions.filter(
+									(transaction) => transaction.datetime.slice(0, 7) === month,
+								);
 
-							return CARD_TYPES.map((cardType) => (
-								<View key={`${month}-${cardType}`} style={[styles.chartCard, { width: CARD_WIDTH }]}>
-									<Text style={styles.chartMonthLabel}>
-										{formatMonthLabel(month)} · {CARD_LABELS[cardType]}
-									</Text>
+								return CARD_TYPES.map((cardType) => (
+									<View key={`${month}-${cardType}`} style={[styles.chartCard, { width: CARD_WIDTH }]}>
+										<Text style={styles.chartMonthLabel}>
+											{formatMonthLabel(month)} · {CARD_LABELS[cardType]}
+										</Text>
 
-									{cardType === "bar-expense" && (
-										<MonthlyBarChart transactions={monthTransactions} mode="expense" />
-									)}
-									{cardType === "bar-income" && (
-										<MonthlyBarChart transactions={monthTransactions} mode="income" />
-									)}
-									{cardType === "donut-expense" && (
-										<MonthlyDonutChart transactions={monthTransactions} mode="expense" />
-									)}
-									{cardType === "donut-income" && (
-										<MonthlyDonutChart transactions={monthTransactions} mode="income" />
-									)}
-								</View>
-							));
-						})}
-					</ScrollView>
+										{cardType === "bar-expense" && (
+											<MonthlyBarChart transactions={monthTransactions} mode="expense" />
+										)}
+										{cardType === "bar-income" && (
+											<MonthlyBarChart transactions={monthTransactions} mode="income" />
+										)}
+										{cardType === "donut-expense" && (
+											<MonthlyDonutChart transactions={monthTransactions} mode="expense" />
+										)}
+										{cardType === "donut-income" && (
+											<MonthlyDonutChart transactions={monthTransactions} mode="income" />
+										)}
+									</View>
+								));
+							})}
+						</ScrollView>
 
-					{totalCards > 0 && (
-						<View style={styles.dots}>
-							{Array.from({ length: totalCards }).map((_, i) => (
-								<View key={i} style={[styles.dot, activeIndex === i && styles.dotActive]} />
-							))}
-						</View>
-					)}
-				</View>
+						{totalCards > 0 ? (
+							<View style={styles.dots}>
+								{Array.from({ length: totalCards }).map((_, index) => (
+									<View key={index} style={[styles.dot, activeIndex === index && styles.dotActive]} />
+								))}
+							</View>
+						) : null}
+					</View>
 
-				<ScrollView contentContainerStyle={styles.listContent} style={styles.listArea}>
-					{isLoading && (
+					{isLoading ? (
 						<View style={styles.loadingInline}>
-							<ActivityIndicator color="#4D9783" />
+							<ActivityIndicator color={appTheme.colors.primary} />
 						</View>
-					)}
+					) : null}
 
-					{!isLoading && groupedTransactions.length === 0 && (
+					{!isLoading && groupedTransactions.length === 0 ? (
 						<View style={styles.emptyCard}>
 							<Text style={styles.emptyText}>No transactions yet</Text>
 						</View>
-					)}
+					) : null}
 
 					{groupedTransactions.map((group) => (
 						<View key={group.date} style={styles.dayCard}>
@@ -217,7 +381,7 @@ export default function HomeScreen() {
 								))}
 								<View style={styles.totalRow}>
 									<Text style={styles.totalLabel}>Total</Text>
-									<Text style={styles.totalValue}>{formatTotal(group.total)}</Text>
+									<Text style={styles.totalValue}>{formatCurrency(group.total)}</Text>
 								</View>
 							</View>
 						</View>
@@ -238,6 +402,8 @@ export default function HomeScreen() {
 						<Text style={styles.controlButtonText}>+</Text>
 					</Pressable>
 				</View>
+
+				<BottomPrimaryNav activeRoute="home" />
 			</View>
 		</SafeAreaView>
 	);
@@ -245,14 +411,30 @@ export default function HomeScreen() {
 
 const styles = StyleSheet.create({
 	safeArea: {
-		backgroundColor: "#E8E9D4",
+		backgroundColor: appTheme.colors.screen,
 		flex: 1,
 	},
 	container: {
-		backgroundColor: "#E8E9D4",
+		backgroundColor: appTheme.colors.screen,
 		flex: 1,
 		paddingHorizontal: CARD_HORIZONTAL_PADDING,
 		paddingTop: 12,
+	},
+	toastBanner: {
+		alignItems: "center",
+		alignSelf: "center",
+		backgroundColor: "rgba(29, 27, 32, 0.92)",
+		borderRadius: 999,
+		paddingHorizontal: 14,
+		paddingVertical: 8,
+		position: "absolute",
+		top: 14,
+		zIndex: 10,
+	},
+	toastText: {
+		color: appTheme.colors.white,
+		fontSize: 12,
+		fontWeight: "700",
 	},
 	topActions: {
 		alignItems: "center",
@@ -274,46 +456,89 @@ const styles = StyleSheet.create({
 		width: 64,
 	},
 	screenTitle: {
-		color: "#1D1B20",
-		flex: 1,
-		fontSize: 21,
+		color: appTheme.colors.text,
+		fontSize: 24,
 		fontWeight: "800",
-		marginHorizontal: 12,
 		textAlign: "center",
 	},
-	settingsSlot: {
+	titleBlock: {
 		alignItems: "center",
+		flex: 1,
+		gap: 6,
+		marginHorizontal: 12,
+	},
+	connectionBadge: {
+		alignItems: "center",
+		backgroundColor: "rgba(232, 233, 212, 0.95)",
+		borderRadius: 999,
+		borderWidth: 2,
+		flexDirection: "row",
+		gap: 8,
+		paddingHorizontal: 12,
+		paddingVertical: 5,
+	},
+	connectionDot: {
+		borderRadius: 5,
+		height: 10,
+		width: 10,
+	},
+	connectionText: {
+		fontSize: 12,
+		fontWeight: "700",
+	},
+	rightSlot: {
+		alignItems: "center",
+		flexDirection: "row",
+		gap: 8,
 		height: 64,
-		justifyContent: "center",
-		width: 64,
+		justifyContent: "flex-end",
 	},
-	iconButton: {
+	notifButtonWrapper: {
+		position: "relative",
+	},
+	notifBadge: {
 		alignItems: "center",
-		backgroundColor: "rgba(204, 225, 220, 0.95)",
-		borderColor: "rgba(77, 151, 131, 0.7)",
-		borderRadius: 26,
-		borderWidth: 3,
-		height: 52,
+		borderColor: appTheme.colors.screen,
+		borderRadius: 10,
+		borderWidth: 2,
+		height: 18,
 		justifyContent: "center",
-		width: 52,
+		minWidth: 18,
+		position: "absolute",
+		right: -3,
+		top: -3,
 	},
-	actionIcon: {
-		height: 20,
-		resizeMode: "contain",
-		width: 20,
+	notifBadgeActive: {
+		backgroundColor: appTheme.colors.danger,
 	},
-	iconButtonPressed: {
-		opacity: 0.85,
-		transform: [{ scale: 0.97 }],
+	notifBadgeText: {
+		color: appTheme.colors.white,
+		fontSize: 9,
+		fontWeight: "800",
+		paddingHorizontal: 2,
+	},
+	mainScroll: {
+		flex: 1,
+		marginTop: 12,
+	},
+	mainScrollContent: {
+		gap: 10,
+		paddingBottom: PRIMARY_BOTTOM_NAV_HEIGHT + 132,
 	},
 	chartsSection: {
-		marginTop: 12,
+		paddingBottom: 2,
+	},
+	sectionHeading: {
+		color: appTheme.colors.text,
+		fontSize: 16,
+		fontWeight: "800",
+		marginBottom: 8,
 	},
 	chartCard: {
 		minHeight: 260,
 	},
 	chartMonthLabel: {
-		color: "#1D1B20",
+		color: appTheme.colors.text,
 		fontSize: 13,
 		fontWeight: "700",
 		marginBottom: 6,
@@ -325,26 +550,18 @@ const styles = StyleSheet.create({
 		flexWrap: "wrap",
 		justifyContent: "center",
 		gap: 5,
-		marginTop: 8,
 		marginBottom: 4,
+		marginTop: 8,
 	},
 	dot: {
-		backgroundColor: "#99C3B8",
+		backgroundColor: appTheme.colors.cardMedium,
 		borderRadius: 4,
 		height: 6,
 		width: 6,
 	},
 	dotActive: {
-		backgroundColor: "#4D9783",
+		backgroundColor: appTheme.colors.primary,
 		width: 18,
-	},
-	listArea: {
-		flex: 1,
-	},
-	listContent: {
-		gap: 10,
-		paddingBottom: 140,
-		paddingTop: 4,
 	},
 	loadingInline: {
 		alignItems: "center",
@@ -352,27 +569,27 @@ const styles = StyleSheet.create({
 	},
 	emptyCard: {
 		alignItems: "center",
-		backgroundColor: "#B3D2CA",
+		backgroundColor: appTheme.colors.card,
 		borderRadius: 20,
 		paddingVertical: 18,
 	},
 	emptyText: {
-		color: "#1D1B20",
+		color: appTheme.colors.text,
 		fontSize: 14,
 		fontWeight: "600",
 	},
 	dayCard: {
-		backgroundColor: "#99C3B8",
+		backgroundColor: appTheme.colors.cardMedium,
 		borderRadius: 22,
 		overflow: "hidden",
 	},
 	dayHeader: {
-		backgroundColor: "#4D9783",
+		backgroundColor: appTheme.colors.primary,
 		paddingHorizontal: 14,
 		paddingVertical: 8,
 	},
 	dayTitle: {
-		color: "#1D1B20",
+		color: appTheme.colors.text,
 		fontSize: 16,
 		fontWeight: "700",
 	},
@@ -382,7 +599,7 @@ const styles = StyleSheet.create({
 	},
 	totalRow: {
 		alignItems: "center",
-		backgroundColor: "#E08E8E",
+		backgroundColor: appTheme.colors.dangerSoft,
 		borderRadius: 16,
 		flexDirection: "row",
 		justifyContent: "space-between",
@@ -390,18 +607,17 @@ const styles = StyleSheet.create({
 		paddingVertical: 10,
 	},
 	totalLabel: {
-		color: "#1D1B20",
+		color: appTheme.colors.text,
 		fontSize: 15,
 		fontWeight: "700",
 	},
 	totalValue: {
-		color: "#1D1B20",
+		color: appTheme.colors.text,
 		fontSize: 15,
 		fontWeight: "700",
 	},
 	actionControls: {
 		alignItems: "center",
-		bottom: 20,
 		flexDirection: "row",
 		gap: 64,
 		justifyContent: "center",
@@ -411,8 +627,8 @@ const styles = StyleSheet.create({
 	},
 	controlButton: {
 		alignItems: "center",
-		backgroundColor: "#B3D2CA",
-		borderColor: "rgba(77, 151, 131, 0.75)",
+		backgroundColor: appTheme.colors.card,
+		borderColor: appTheme.colors.borderStrong,
 		borderRadius: 32,
 		borderWidth: 4,
 		height: 64,
@@ -424,7 +640,7 @@ const styles = StyleSheet.create({
 		transform: [{ scale: 0.96 }],
 	},
 	controlButtonText: {
-		color: "#1D1B20",
+		color: appTheme.colors.text,
 		fontSize: 34,
 		fontWeight: "700",
 		lineHeight: 36,

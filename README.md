@@ -1,15 +1,20 @@
 # GreenPlus Mobile App
 
-GreenPlus is an Expo + React Native mobile app for personal finance tracking with offline-first behavior.
+GreenPlus is an Expo + React Native mobile app for personal finance tracking with offline-first behavior and real-time goal alerts over WebSocket.
 The app stores data in local SQLite (via Drizzle ORM), syncs with a REST API when available, and is designed for Android.
 
 ## Features
 
-- Home screen with transaction list and summary chart
+- Home screen with transaction list, monthly charts, and live WebSocket connection state
 - Transaction details screen with edit, save, and delete actions
-- Add transaction screen
+- Add income / Add expense screens
+- Monthly category goals screen with spending progress and status
+- Add Goal screen for creating new category spending limits
+- Notifications screen with goal alert history and read/unread status
 - User settings screen (nickname, average income, family status, age)
-- Drawer navigation (Home, Add, Settings)
+- Drawer navigation
+- **WebSocket real-time channel** with connection state management and automatic reconnect
+- **FakeSocketManager** — simulates a WebSocket server for demo mode without a real backend
 - Offline-first sync strategy:
     - Sync DB on app start
     - Sync single transaction on details open
@@ -23,45 +28,127 @@ The app stores data in local SQLite (via Drizzle ORM), syncs with a REST API whe
 - Expo Router (file-based routing)
 - SQLite (`expo-sqlite`)
 - Drizzle ORM (`drizzle-orm/expo-sqlite`)
+- WebSocket (`ws` compatible, native browser WebSocket API)
+- Jest + `@testing-library/react-native` for unit and integration tests
 
 ## Project Structure
 
 ```text
-app/
-  _layout.tsx                     # Root app layout, bootstrap, app lifecycle sync hooks
-  (drawer)/
-    _layout.tsx                   # Drawer configuration
-    index.tsx                     # Home screen
-    add/index.tsx                 # Add transaction screen
-    settings/index.tsx            # User settings screen
-    transaction/[id].tsx          # Transaction details screen
+GreenPlus/
+  app/
+    _layout.tsx                       # Root layout, RealtimeUpdatesProvider, lifecycle hooks
+    (drawer)/
+      _layout.tsx                     # Drawer configuration
+      index.tsx                       # Home screen (charts, transactions, WebSocket state, notifications bell)
+      add/index.tsx                   # Add income screen
+      expense/index.tsx               # Add expense screen
+      settings/index.tsx              # User settings screen
+      transaction/[id].tsx            # Transaction details + edit screen
+      goals/
+        index.tsx                     # Monthly goals list with progress
+        add.tsx                       # Add new monthly goal
+        [id].tsx                      # Edit existing goal
+      notifications/index.tsx         # Notifications screen (goal alerts, read/unread)
 
-components/
-  TransactionItem.tsx             # Transaction list row UI
+  components/ui/
+    AppActionButton.tsx               # Primary action button
+    AppFormField.tsx                  # Labelled text input
+    AppRoundButton.tsx                # Round icon button (used in settings, notifications)
+    BottomPrimaryNav.tsx              # Bottom navigation bar
 
-db/
-  client.ts                       # SQLite client + DB initialization
-  schema.ts                       # Drizzle table schemas
-  repository.ts                   # Data access layer (CRUD + snapshot helpers)
+  context/
+    RealtimeUpdatesContext.tsx        # WebSocket state + latest server event (React Context)
 
-services/
-  api.ts                          # REST API client
-  syncService.ts                  # Sync orchestration
+  services/
+    SocketManager.ts                  # WebSocket client with reconnect logic
+    FakeSocketManager.ts              # Simulated server for demo mode
+    realtimeMessageParser.ts          # Parses raw JSON messages into typed events
+    goalAnalysis.ts                   # Analyzes spending against monthly goals, generates alerts
+    api.ts                            # REST API client
+    syncService.ts                    # Sync orchestration
 
-docs/
-  rest-api.md                     # API contract for backend integration
+  db/
+    client.ts                         # SQLite client + DB initialization
+    schema.ts                         # Drizzle table schemas
+    repository.ts                     # Data access layer (CRUD + snapshot helpers)
+
+  types/
+    models.ts                         # App model types (TransactionRecord, MonthlyGoalRecord, etc.)
+    realtime.ts                       # WebSocket types (SocketConnectionState, RealtimeEvent, etc.)
+
+  constants/
+    theme.ts                          # Design system tokens (colors, spacing, typography)
+
+  __tests__/
+    SocketManager.test.ts             # Core WebSocket client tests (10 tests)
+    FakeSocketManager.test.ts         # Simulated server tests (2 tests)
+    Screens.test.tsx                  # UI reaction to real-time events (3 tests)
+
+  icons/                              # PNG icons used by UI
+  jest.config.js                      # Jest configuration
+  jest.setup.ts                       # Jest global mocks and setup
+  requirements.txt                    # System/build requirements overview
 
 server/
-  mock-server.mjs                 # Local mock REST API
-  mock-data-utils.mjs             # Mock snapshot/dataset helpers
-  mock-force-from-dataset.mjs     # Force server snapshot from CSV
-  mock-reset-snapshot.mjs         # Reset server snapshot to initial state
-  dataset.csv                     # Source CSV for forced dataset sync
-  server-data.json                # Mock API data snapshot
+  mock-server.mjs                     # Local mock REST API
+  mock-data-utils.mjs                 # Mock snapshot/dataset helpers
+  mock-force-from-dataset.mjs         # Force server snapshot from CSV
+  mock-reset-snapshot.mjs             # Reset server snapshot to initial state
+  dataset.csv                         # Source CSV for forced dataset sync
+  server-data.json                    # Mock API data snapshot
 
-icons/                            # PNG icons used by UI
-requirements.txt                  # System/build requirements overview
+docs/
+  rest-api.md                         # API contract for backend integration
+
 ```
+
+## Real-time / WebSocket
+
+The app maintains a persistent WebSocket connection managed by `SocketManager` (in `services/SocketManager.ts`).
+
+### Connection lifecycle
+
+| State | Meaning |
+|---|---|
+| `Connecting` | Initial handshake in progress |
+| `Connected` | Active connection, events are flowing |
+| `Reconnecting` | Connection lost, retry scheduled |
+| `Disconnected` | No connection, retries exhausted or app closed |
+
+The current state is displayed as a badge on the Home screen.
+
+### Demo mode — FakeSocketManager
+
+`FakeSocketManager` replaces the real WebSocket in the app and emits simulated events every 3–5 seconds:
+
+- `goals_check_requested` — triggers analysis of local spending against monthly goals
+- `sync_completed` — signals a sync cycle finished
+- `server_notice` — generic server message
+
+When a `goals_check_requested` event arrives, the Home screen reads real transaction and goal data from SQLite and runs `goalAnalysis`. If any category is overspent, a notification is written to the DB and a toast is shown.
+
+### Notifications
+
+Goal alerts are persisted in the `notifications` SQLite table with deduplication (`dedupKey`). The bell icon on the Home screen shows an unread count badge. The Notifications screen supports:
+
+- Viewing all past alerts
+- Marking all as read
+- Clearing all notifications
+
+## Tests
+
+```bash
+cd GreenPlus
+npm test
+```
+
+15 tests across 3 suites:
+
+| Suite | Tests | What is covered |
+|---|---|---|
+| `SocketManager.test.ts` | 10 | State transitions, reconnect, message send, JSON parse, cleanup |
+| `FakeSocketManager.test.ts` | 2 | Event emission type, timer cleanup on disconnect |
+| `Screens.test.tsx` | 3 | Home badge, goal alert toast, no fake data injection |
 
 ## Requirements
 

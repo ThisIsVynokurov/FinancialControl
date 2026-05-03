@@ -4,6 +4,7 @@ import { Image, StyleSheet } from "react-native";
 const homeActiveIcon = require("../../icons/full_icon.png");
 const homeInactiveIcon = require("../../icons/icon.png");
 const addIcon = require("../../icons/statistic.png");
+const goalsIcon = require("../../icons/statistic.png");
 const settingsIcon = require("../../icons/settings.png");
 
 export default function DrawerLayout() {
@@ -11,6 +12,7 @@ export default function DrawerLayout() {
 		<Drawer
 			screenOptions={{
 				headerShown: false,
+				swipeEnabled: false,
 				sceneStyle: { backgroundColor: "#E8E9D4" },
 				drawerActiveTintColor: "#1D1B20",
 				drawerInactiveTintColor: "#4D5A5B",
@@ -42,6 +44,16 @@ export default function DrawerLayout() {
 				}}
 			/>
 			<Drawer.Screen
+				name="goals/index"
+				options={{
+					title: "Monthly Goals",
+					drawerLabel: "Goals",
+					drawerIcon: () => (
+						<Image source={goalsIcon} style={styles.drawerIcon} />
+					),
+				}}
+			/>
+			<Drawer.Screen
 				name="settings/index"
 				options={{
 					title: "User Settings",
@@ -58,8 +70,36 @@ export default function DrawerLayout() {
 					drawerItemStyle: { display: "none" },
 				}}
 			/>
-		</Drawer>
-	);
+			<Drawer.Screen
+				name="expense/index"
+				options={{
+					title: "Add Expense",
+					drawerItemStyle: { display: "none" },
+				}}
+			/>
+			<Drawer.Screen
+				name="goals/add"
+				options={{
+					title: "Add Goal",
+					drawerItemStyle: { display: "none" },
+				}}
+			/>
+		<Drawer.Screen
+			name="goals/[id]"
+			options={{
+				title: "Edit Goal",
+				drawerItemStyle: { display: "none" },
+			}}
+		/>
+		<Drawer.Screen
+			name="notifications/index"
+			options={{
+				title: "Notifications",
+				drawerItemStyle: { display: "none" },
+			}}
+		/>
+	</Drawer>
+);
 }
 
 const styles = StyleSheet.create({

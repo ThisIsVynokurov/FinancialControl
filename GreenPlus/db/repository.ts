@@ -1,10 +1,27 @@
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 
+import {
+	normalizeTransactionRecord as normalizeSharedTransactionRecord,
+	toSqlDateTime as toSharedSqlDateTime,
+} from "@/utils/transactionNormalization";
 import { db } from "./client";
-import { transactionsTable, type TransactionRow, userSettingsTable, type UserSettingsRow } from "./schema";
+import {
+	monthlyGoalsTable,
+	notificationsTable,
+	transactionsTable,
+	type MonthlyGoalRow,
+	type NotificationRow,
+	type TransactionRow,
+	userSettingsTable,
+	type UserSettingsRow,
+} from "./schema";
 import type {
 	DatabaseSnapshot,
+	MonthlyGoalInput,
+	MonthlyGoalRecord,
 	NewTransactionInput,
+	NotificationInput,
+	NotificationRecord,
 	TransactionRecord,
 	UserSettingsInput,
 	UserSettingsRecord,
@@ -92,14 +109,7 @@ function toSafeInteger(value: unknown, fallback: number): number {
 }
 
 export function toSqlDateTime(date: Date): string {
-	const year = date.getFullYear();
-	const month = `${date.getMonth() + 1}`.padStart(2, "0");
-	const day = `${date.getDate()}`.padStart(2, "0");
-	const hours = `${date.getHours()}`.padStart(2, "0");
-	const minutes = `${date.getMinutes()}`.padStart(2, "0");
-	const seconds = `${date.getSeconds()}`.padStart(2, "0");
-
-	return `${year}-${month}-${day} ${hours}:${minutes}:${seconds}`;
+	return toSharedSqlDateTime(date);
 }
 
 function normalizeDateTime(value: unknown): string {
@@ -113,6 +123,29 @@ function normalizeDateTime(value: unknown): string {
 	const parsed = new Date(asText);
 	if (!Number.isNaN(parsed.getTime())) {
 		return toSqlDateTime(parsed);
+	}
+
+	return fallback;
+}
+
+function normalizeMonthKey(value: unknown): string {
+	const fallback = (() => {
+		const date = new Date();
+		return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+	})();
+	const asText = toSafeString(value, fallback);
+
+	if (/^\d{4}-\d{2}$/.test(asText)) {
+		return asText;
+	}
+
+	if (/^\d{4}-\d{2}-\d{2}/.test(asText)) {
+		return asText.slice(0, 7);
+	}
+
+	const parsed = new Date(asText);
+	if (!Number.isNaN(parsed.getTime())) {
+		return `${parsed.getFullYear()}-${String(parsed.getMonth() + 1).padStart(2, "0")}`;
 	}
 
 	return fallback;
@@ -141,29 +174,21 @@ function mapUserSettingsRow(row: UserSettingsRow): UserSettingsRecord {
 	};
 }
 
-export function normalizeTransactionRecord(input: unknown): TransactionRecord | null {
-	const source = asObject(input);
-	if (!source) {
-		return null;
-	}
-
-	const id = toSafeInteger(pickFirst(source, ["id"]), -1);
-	if (id <= 0) {
-		return null;
-	}
-
+function mapMonthlyGoalRow(row: MonthlyGoalRow): MonthlyGoalRecord {
 	return {
-		id,
-		datetime: normalizeDateTime(pickFirst(source, ["datetime", "dateTime", "date_time"])),
-		amount: toSafeNumber(pickFirst(source, ["amount"]), 0),
-		category: toSafeString(pickFirst(source, ["category"]), "Uncategorized"),
-		storeName: toSafeString(pickFirst(source, ["storeName", "store_name", "store"]), ""),
-		description: toSafeString(pickFirst(source, ["description", "comment"]), ""),
-		updatedAt: toSafeInteger(
-			pickFirst(source, ["updatedAt", "updated_at", "lastUpdated", "last_updated"]),
-			Date.now(),
-		),
+		id: row.id,
+		title: row.title,
+		type: row.type as MonthlyGoalRecord["type"],
+		category: row.category,
+		targetAmount: row.targetAmount,
+		month: row.month,
+		isActive: row.isActive === 1,
+		createdAt: row.createdAt,
 	};
+}
+
+export function normalizeTransactionRecord(input: unknown): TransactionRecord | null {
+	return normalizeSharedTransactionRecord(input);
 }
 
 export function normalizeUserSettingsRecord(input: unknown): UserSettingsRecord | null {
@@ -431,6 +456,165 @@ export async function updateUserSettings(input: UserSettingsInput): Promise<User
 		});
 
 	return nextValue;
+}
+
+export async function listMonthlyGoals(month?: string): Promise<MonthlyGoalRecord[]> {
+	const targetMonth = month ? normalizeMonthKey(month) : null;
+	const rows = targetMonth
+		? await db
+			.select()
+			.from(monthlyGoalsTable)
+			.where(and(eq(monthlyGoalsTable.month, targetMonth), eq(monthlyGoalsTable.isActive, 1)))
+			.orderBy(desc(monthlyGoalsTable.createdAt), desc(monthlyGoalsTable.id))
+		: await db
+			.select()
+			.from(monthlyGoalsTable)
+			.where(eq(monthlyGoalsTable.isActive, 1))
+			.orderBy(desc(monthlyGoalsTable.createdAt), desc(monthlyGoalsTable.id));
+
+	return rows.map(mapMonthlyGoalRow);
+}
+
+export async function getMonthlyGoalById(id: number): Promise<MonthlyGoalRecord | null> {
+	const rows = await db
+		.select()
+		.from(monthlyGoalsTable)
+		.where(eq(monthlyGoalsTable.id, id))
+		.limit(1);
+
+	if (!rows.length) {
+		return null;
+	}
+
+	return mapMonthlyGoalRow(rows[0]);
+}
+
+export async function saveMonthlyGoal(input: MonthlyGoalInput): Promise<MonthlyGoalRecord> {
+	const nextValue = {
+		title: toSafeString(input.title, "Category spending limit"),
+		type: input.type,
+		category: input.type === "category_limit" ? toSafeString(input.category, "Other") : "",
+		targetAmount: Math.max(0, toSafeNumber(input.targetAmount, 0)),
+		month: normalizeMonthKey(input.month),
+		isActive: input.isActive === false ? 0 : 1,
+		createdAt: Date.now(),
+	} satisfies Omit<typeof monthlyGoalsTable.$inferInsert, "id">;
+
+	if (input.id) {
+		await db
+			.update(monthlyGoalsTable)
+			.set(nextValue)
+			.where(eq(monthlyGoalsTable.id, input.id));
+
+		const updatedRows = await db
+			.select()
+			.from(monthlyGoalsTable)
+			.where(eq(monthlyGoalsTable.id, input.id))
+			.limit(1);
+
+		if (!updatedRows.length) {
+			throw new Error("Failed to update monthly goal");
+		}
+
+		return mapMonthlyGoalRow(updatedRows[0]);
+	}
+
+	await db.insert(monthlyGoalsTable).values(nextValue);
+
+	const insertedRows = await db
+		.select()
+		.from(monthlyGoalsTable)
+		.orderBy(desc(monthlyGoalsTable.id))
+		.limit(1);
+
+	if (!insertedRows.length) {
+		throw new Error("Failed to save monthly goal");
+	}
+
+	return mapMonthlyGoalRow(insertedRows[0]);
+}
+
+export async function deleteMonthlyGoal(id: number): Promise<boolean> {
+	const existing = await getMonthlyGoalById(id);
+	if (!existing) {
+		return false;
+	}
+
+	await db.delete(monthlyGoalsTable).where(eq(monthlyGoalsTable.id, id));
+	return true;
+}
+
+function mapNotificationRow(row: NotificationRow): NotificationRecord {
+	return {
+		id: row.id,
+		title: row.title,
+		message: row.message,
+		severity: row.severity as NotificationRecord["severity"],
+		category: row.category,
+		relatedGoalId: row.relatedGoalId ?? null,
+		dedupKey: row.dedupKey,
+		createdAt: row.createdAt,
+		isRead: row.isRead === 1,
+	};
+}
+
+export async function listNotifications(): Promise<NotificationRecord[]> {
+	const rows = await db
+		.select()
+		.from(notificationsTable)
+		.orderBy(desc(notificationsTable.createdAt), desc(notificationsTable.id));
+
+	return rows.map(mapNotificationRow);
+}
+
+export async function countUnreadNotifications(): Promise<number> {
+	const rows = await db
+		.select({ id: notificationsTable.id })
+		.from(notificationsTable)
+		.where(eq(notificationsTable.isRead, 0));
+
+	return rows.length;
+}
+
+export async function countAllNotifications(): Promise<number> {
+	const rows = await db
+		.select({ id: notificationsTable.id })
+		.from(notificationsTable);
+
+	return rows.length;
+}
+
+export async function createNotification(
+	input: NotificationInput,
+): Promise<NotificationRecord | null> {
+	const toInsert = {
+		title: input.title,
+		message: input.message,
+		severity: input.severity,
+		category: input.category,
+		relatedGoalId: input.relatedGoalId ?? null,
+		dedupKey: input.dedupKey,
+		createdAt: Date.now(),
+		isRead: 0,
+	} satisfies Omit<typeof notificationsTable.$inferInsert, "id">;
+
+	await db.insert(notificationsTable).values(toInsert).onConflictDoNothing();
+
+	const rows = await db
+		.select()
+		.from(notificationsTable)
+		.where(eq(notificationsTable.dedupKey, input.dedupKey))
+		.limit(1);
+
+	return rows.length ? mapNotificationRow(rows[0]) : null;
+}
+
+export async function markAllNotificationsAsRead(): Promise<void> {
+	await db.update(notificationsTable).set({ isRead: 1 });
+}
+
+export async function clearAllNotifications(): Promise<void> {
+	await db.delete(notificationsTable);
 }
 
 export async function exportDatabaseSnapshot(): Promise<DatabaseSnapshot> {

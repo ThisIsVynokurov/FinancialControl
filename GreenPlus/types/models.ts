@@ -32,8 +32,54 @@ export interface UserSettingsInput {
 	age: number;
 }
 
+export type MonthlyGoalType = "category_limit";
+
+export interface MonthlyGoalRecord {
+	id: number;
+	title: string;
+	type: MonthlyGoalType;
+	category: string;
+	targetAmount: number;
+	month: string;
+	isActive: boolean;
+	createdAt: number;
+}
+
+export interface MonthlyGoalInput {
+	id?: number;
+	title: string;
+	type: MonthlyGoalType;
+	category?: string;
+	targetAmount: number;
+	month: string;
+	isActive?: boolean;
+}
+
 export interface DatabaseSnapshot {
 	transactions: TransactionRecord[];
 	userSettings: UserSettingsRecord | null;
 	updatedAt: number;
+}
+
+export type NotificationSeverity = "warning" | "critical";
+
+export interface NotificationRecord {
+	id: number;
+	title: string;
+	message: string;
+	severity: NotificationSeverity;
+	category: string;
+	relatedGoalId: number | null;
+	dedupKey: string;
+	createdAt: number;
+	isRead: boolean;
+}
+
+export interface NotificationInput {
+	title: string;
+	message: string;
+	severity: NotificationSeverity;
+	category: string;
+	relatedGoalId: number | null;
+	dedupKey: string;
 }

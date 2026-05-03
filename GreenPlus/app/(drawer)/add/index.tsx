@@ -1,26 +1,26 @@
 import { createTransaction, toSqlDateTime } from "@/db/repository";
-import { DrawerActions, useNavigation } from "@react-navigation/native";
+import AppActionButton from "@/components/ui/AppActionButton";
+import AppFormField from "@/components/ui/AppFormField";
+import AppRoundButton from "@/components/ui/AppRoundButton";
+import { appTheme } from "@/constants/theme";
+import { useFocusEffect } from "@react-navigation/native";
 import { useRouter } from "expo-router";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import {
 	Alert,
-	Image,
 	KeyboardAvoidingView,
 	Platform,
-	Pressable,
 	ScrollView,
 	StyleSheet,
 	Text,
-	TextInput,
 	View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-const menuIcon = require("../../../icons/menu.png");
+const backIcon = require("../../../icons/back.png");
 
 export default function AddTransactionScreen() {
 	const router = useRouter();
-	const navigation = useNavigation();
 	const [datetime, setDatetime] = useState(toSqlDateTime(new Date()));
 	const [amount, setAmount] = useState("");
 	const [category, setCategory] = useState("");
@@ -28,8 +28,22 @@ export default function AddTransactionScreen() {
 	const [description, setDescription] = useState("");
 	const [isSaving, setIsSaving] = useState(false);
 
-	const openDrawer = () => {
-		navigation.dispatch(DrawerActions.openDrawer());
+	const resetForm = useCallback(() => {
+		setDatetime(toSqlDateTime(new Date()));
+		setAmount("");
+		setCategory("");
+		setStoreName("");
+		setDescription("");
+	}, []);
+
+	useFocusEffect(
+		useCallback(() => {
+			resetForm();
+		}, [resetForm]),
+	);
+
+	const goBack = () => {
+		router.replace("/");
 	};
 
 	const onSave = async () => {
@@ -55,6 +69,7 @@ export default function AddTransactionScreen() {
 				description,
 			});
 
+			resetForm();
 			router.replace({
 				pathname: "/transaction/[id]",
 				params: { id: String(created.id) },
@@ -75,87 +90,63 @@ export default function AddTransactionScreen() {
 			>
 				<ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
 					<View style={styles.topHeader}>
-						<Text style={styles.title}>Add Transaction</Text>
-						<Pressable
-							onPress={openDrawer}
-							style={({ pressed }) => [styles.iconButton, pressed && styles.iconButtonPressed]}
-						>
-							<Image source={menuIcon} style={styles.actionIcon} />
-						</Pressable>
+						<AppRoundButton
+							accessibilityLabel="Back to Home"
+							imageSource={backIcon}
+							onPress={goBack}
+						/>
+						<View style={styles.headerTextBlock}>
+							<Text style={styles.title}>Add Transaction</Text>
+							<Text style={styles.subtitle}>
+								Fill all fields and save the transaction to local storage.
+							</Text>
+						</View>
 					</View>
-					<Text style={styles.subtitle}>Fill all fields and save the transaction to local storage.</Text>
 
-					<View style={styles.fieldContainer}>
-						<Text style={styles.fieldLabel}>Date and time</Text>
-						<TextInput
-							autoCapitalize="none"
-							autoCorrect={false}
+					<View style={styles.formCard}>
+						<AppFormField
+							label="Date and time"
 							onChangeText={setDatetime}
 							placeholder="YYYY-MM-DD HH:mm:ss"
-							placeholderTextColor="#6E6D72"
-							style={styles.input}
 							value={datetime}
 						/>
-					</View>
 
-					<View style={styles.fieldContainer}>
-						<Text style={styles.fieldLabel}>Amount</Text>
-						<TextInput
+						<AppFormField
 							keyboardType="decimal-pad"
+							label="Amount"
 							onChangeText={setAmount}
-							placeholder="Example: -3198.94"
-							placeholderTextColor="#6E6D72"
-							style={styles.input}
+							placeholder="Example: 3198.94"
+							required
 							value={amount}
 						/>
-					</View>
-
-					<View style={styles.fieldContainer}>
-						<Text style={styles.fieldLabel}>Category</Text>
-						<TextInput
+						<AppFormField
+							label="Category"
 							onChangeText={setCategory}
-							placeholder="Transport, Grocery, ..."
-							placeholderTextColor="#6E6D72"
-							style={styles.input}
+							placeholder="Salary, Bonus, Freelance..."
+							required
 							value={category}
 						/>
-					</View>
-
-					<View style={styles.fieldContainer}>
-						<Text style={styles.fieldLabel}>Store name</Text>
-						<TextInput
+						<AppFormField
+							label="Store name"
 							onChangeText={setStoreName}
-							placeholder="Houston Group"
-							placeholderTextColor="#6E6D72"
-							style={styles.input}
+							placeholder="Income source or store"
 							value={storeName}
 						/>
-					</View>
-
-					<View style={styles.fieldContainer}>
-						<Text style={styles.fieldLabel}>Description / comment</Text>
-						<TextInput
+						<AppFormField
+							label="Description / comment"
 							multiline
 							numberOfLines={4}
 							onChangeText={setDescription}
 							placeholder="Short comment"
-							placeholderTextColor="#6E6D72"
-							style={[styles.input, styles.multilineInput]}
-							textAlignVertical="top"
 							value={description}
 						/>
 					</View>
 
-					<Pressable
+					<AppActionButton
 						disabled={isSaving}
-						onPress={onSave}
-						style={({ pressed }) => [
-							styles.saveButton,
-							(pressed || isSaving) && styles.saveButtonPressed,
-						]}
-					>
-						<Text style={styles.saveButtonText}>{isSaving ? "Saving..." : "Save"}</Text>
-					</Pressable>
+						onPress={() => void onSave()}
+						title={isSaving ? "Saving..." : "Save Transaction"}
+					/>
 				</ScrollView>
 			</KeyboardAvoidingView>
 		</SafeAreaView>
@@ -164,85 +155,41 @@ export default function AddTransactionScreen() {
 
 const styles = StyleSheet.create({
 	safeArea: {
-		backgroundColor: "#E8E9D4",
+		backgroundColor: appTheme.colors.screen,
 		flex: 1,
 	},
 	flex: {
 		flex: 1,
 	},
 	content: {
-		gap: 12,
+		gap: 16,
 		padding: 16,
-		paddingBottom: 36,
+		paddingBottom: 40,
 	},
 	topHeader: {
-		alignItems: "center",
+		alignItems: "flex-start",
 		flexDirection: "row",
-		justifyContent: "space-between",
+		gap: 12,
+	},
+	headerTextBlock: {
+		flex: 1,
+		paddingTop: 2,
 	},
 	title: {
-		color: "#1D1B20",
-		fontSize: 24,
+		color: appTheme.colors.text,
+		fontSize: 28,
 		fontWeight: "800",
 	},
 	subtitle: {
-		color: "#4D4D52",
+		color: appTheme.colors.subtext,
 		fontSize: 14,
 		lineHeight: 20,
+		marginTop: 4,
 	},
-	iconButton: {
-		alignItems: "center",
-		backgroundColor: "rgba(204, 225, 220, 0.95)",
-		borderColor: "rgba(77, 151, 131, 0.7)",
-		borderRadius: 26,
-		borderWidth: 3,
-		height: 52,
-		justifyContent: "center",
-		width: 52,
-	},
-	actionIcon: {
-		height: 20,
-		resizeMode: "contain",
-		width: 20,
-	},
-	iconButtonPressed: {
-		opacity: 0.85,
-		transform: [{ scale: 0.97 }],
-	},
-	fieldContainer: {
-		gap: 6,
-	},
-	fieldLabel: {
-		color: "#1D1B20",
-		fontSize: 14,
-		fontWeight: "700",
-	},
-	input: {
-		backgroundColor: "#CDE1DC",
-		borderColor: "#99C3B8",
-		borderRadius: 14,
-		borderWidth: 2,
-		color: "#1D1B20",
-		fontSize: 15,
-		paddingHorizontal: 12,
-		paddingVertical: 11,
-	},
-	multilineInput: {
-		minHeight: 104,
-	},
-	saveButton: {
-		alignItems: "center",
-		backgroundColor: "#4D9783",
-		borderRadius: 14,
-		marginTop: 8,
-		paddingVertical: 14,
-	},
-	saveButtonPressed: {
-		opacity: 0.85,
-	},
-	saveButtonText: {
-		color: "#FFFFFF",
-		fontSize: 16,
-		fontWeight: "700",
+	formCard: {
+		backgroundColor: appTheme.colors.card,
+		borderRadius: appTheme.radius.card,
+		gap: 12,
+		padding: 16,
 	},
 });

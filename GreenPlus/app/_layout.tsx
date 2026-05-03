@@ -4,6 +4,7 @@ import { ActivityIndicator, AppState, type AppStateStatus, StyleSheet, View } fr
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useEffect, useRef, useState } from "react";
 
+import { RealtimeUpdatesProvider } from "@/context/RealtimeUpdatesContext";
 import {
 	initializeStorageAndSyncOnStart,
 	syncOnAppClose,
@@ -53,9 +54,11 @@ export default function RootLayout() {
 					<ActivityIndicator color="#4D9783" size="large" />
 				</View>
 			) : (
-				<Stack screenOptions={{ headerShown: false }}>
-					<Stack.Screen name="(drawer)" />
-				</Stack>
+				<RealtimeUpdatesProvider>
+					<Stack screenOptions={{ headerShown: false }}>
+						<Stack.Screen name="(drawer)" />
+					</Stack>
+				</RealtimeUpdatesProvider>
 			)}
 		</SafeAreaProvider>
 	);

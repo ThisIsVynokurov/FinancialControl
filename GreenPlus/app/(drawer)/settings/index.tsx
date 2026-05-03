@@ -1,34 +1,32 @@
 import { getUserSettings, updateUserSettings } from "@/db/repository";
+import AppActionButton from "@/components/ui/AppActionButton";
+import AppFormField from "@/components/ui/AppFormField";
+import AppRoundButton from "@/components/ui/AppRoundButton";
+import { appTheme } from "@/constants/theme";
 import { syncLocalSnapshotToServer } from "@/services/syncService";
-import { DrawerActions, useFocusEffect, useNavigation } from "@react-navigation/native";
+import { useFocusEffect } from "@react-navigation/native";
+import { useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import {
 	Alert,
-	Image,
 	KeyboardAvoidingView,
 	Platform,
-	Pressable,
 	ScrollView,
 	StyleSheet,
 	Text,
-	TextInput,
 	View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-const menuIcon = require("../../../icons/menu.png");
+const backIcon = require("../../../icons/back.png");
 
 export default function SettingsScreen() {
-	const navigation = useNavigation();
+	const router = useRouter();
 	const [nickname, setNickname] = useState("");
 	const [averageIncome, setAverageIncome] = useState("");
 	const [familyStatus, setFamilyStatus] = useState("");
 	const [age, setAge] = useState("");
 	const [isSaving, setIsSaving] = useState(false);
-
-	const openDrawer = () => {
-		navigation.dispatch(DrawerActions.openDrawer());
-	};
 
 	const loadSettings = useCallback(async () => {
 		try {
@@ -99,74 +97,56 @@ export default function SettingsScreen() {
 			>
 				<ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
 					<View style={styles.topHeader}>
-						<Text style={styles.title}>User Settings</Text>
-						<Pressable
-							onPress={openDrawer}
-							style={({ pressed }) => [styles.iconButton, pressed && styles.iconButtonPressed]}
-						>
-							<Image source={menuIcon} style={styles.actionIcon} />
-						</Pressable>
+						<AppRoundButton
+							accessibilityLabel="Back to Home"
+							imageSource={backIcon}
+							onPress={() => router.replace("/")}
+						/>
+						<View style={styles.headerTextBlock}>
+							<Text style={styles.title}>User Settings</Text>
+							<Text style={styles.subtitle}>
+								Data is stored in local SQLite and included in server synchronization.
+							</Text>
+						</View>
 					</View>
-					<Text style={styles.subtitle}>
-						Data is stored in local SQLite and included in server synchronization.
-					</Text>
 
-					<View style={styles.fieldContainer}>
-						<Text style={styles.fieldLabel}>Nickname</Text>
-						<TextInput
+					<View style={styles.formCard}>
+						<AppFormField
+							label="Nickname"
 							onChangeText={setNickname}
 							placeholder="Nickname"
-							placeholderTextColor="#6E6D72"
-							style={styles.input}
+							required
 							value={nickname}
 						/>
-					</View>
-
-					<View style={styles.fieldContainer}>
-						<Text style={styles.fieldLabel}>Average income</Text>
-						<TextInput
+						<AppFormField
 							keyboardType="decimal-pad"
+							label="Average income"
 							onChangeText={setAverageIncome}
 							placeholder="0"
-							placeholderTextColor="#6E6D72"
-							style={styles.input}
+							required
 							value={averageIncome}
 						/>
-					</View>
-
-					<View style={styles.fieldContainer}>
-						<Text style={styles.fieldLabel}>Family status</Text>
-						<TextInput
+						<AppFormField
+							label="Family status"
 							onChangeText={setFamilyStatus}
 							placeholder="Single / Married / ..."
-							placeholderTextColor="#6E6D72"
-							style={styles.input}
 							value={familyStatus}
 						/>
-					</View>
-
-					<View style={styles.fieldContainer}>
-						<Text style={styles.fieldLabel}>Age</Text>
-						<TextInput
+						<AppFormField
 							keyboardType="number-pad"
+							label="Age"
 							onChangeText={setAge}
 							placeholder="25"
-							placeholderTextColor="#6E6D72"
-							style={styles.input}
+							required
 							value={age}
 						/>
 					</View>
 
-					<Pressable
+					<AppActionButton
 						disabled={isSaving}
-						onPress={onSave}
-						style={({ pressed }) => [
-							styles.saveButton,
-							(pressed || isSaving) && styles.saveButtonPressed,
-						]}
-					>
-						<Text style={styles.saveButtonText}>{isSaving ? "Saving..." : "Save Settings"}</Text>
-					</Pressable>
+						onPress={() => void onSave()}
+						title={isSaving ? "Saving..." : "Save Settings"}
+					/>
 				</ScrollView>
 			</KeyboardAvoidingView>
 		</SafeAreaView>
@@ -175,82 +155,41 @@ export default function SettingsScreen() {
 
 const styles = StyleSheet.create({
 	safeArea: {
-		backgroundColor: "#E8E9D4",
+		backgroundColor: appTheme.colors.screen,
 		flex: 1,
 	},
 	flex: {
 		flex: 1,
 	},
 	content: {
-		gap: 12,
+		gap: 16,
 		padding: 16,
-		paddingBottom: 36,
+		paddingBottom: 40,
 	},
 	topHeader: {
-		alignItems: "center",
+		alignItems: "flex-start",
 		flexDirection: "row",
-		justifyContent: "space-between",
+		gap: 12,
+	},
+	headerTextBlock: {
+		flex: 1,
+		paddingTop: 2,
 	},
 	title: {
-		color: "#1D1B20",
-		fontSize: 24,
+		color: appTheme.colors.text,
+		fontSize: 28,
 		fontWeight: "800",
 	},
 	subtitle: {
-		color: "#4D4D52",
+		color: appTheme.colors.subtext,
 		fontSize: 14,
 		lineHeight: 20,
+		marginTop: 4,
 	},
-	iconButton: {
-		alignItems: "center",
-		backgroundColor: "rgba(204, 225, 220, 0.95)",
-		borderColor: "rgba(77, 151, 131, 0.7)",
-		borderRadius: 26,
-		borderWidth: 3,
-		height: 52,
-		justifyContent: "center",
-		width: 52,
-	},
-	actionIcon: {
-		height: 20,
-		resizeMode: "contain",
-		width: 20,
-	},
-	iconButtonPressed: {
-		opacity: 0.85,
-		transform: [{ scale: 0.97 }],
-	},
-	fieldContainer: {
-		gap: 6,
-	},
-	fieldLabel: {
-		color: "#1D1B20",
-		fontSize: 14,
-		fontWeight: "700",
-	},
-	input: {
-		backgroundColor: "#CDE1DC",
-		borderColor: "#99C3B8",
-		borderRadius: 14,
-		borderWidth: 2,
-		color: "#1D1B20",
-		fontSize: 15,
-		paddingHorizontal: 12,
-		paddingVertical: 11,
-	},
-	saveButton: {
-		alignItems: "center",
-		backgroundColor: "#4D9783",
-		borderRadius: 14,
-		marginTop: 8,
-		paddingVertical: 14,
-	},
-	saveButtonPressed: {
-		opacity: 0.85,
-	},
-	saveButtonText: {
-		color: "#FFFFFF",
-		fontSize: 16,
-		fontWeight: "700",
+	formCard: {
+		backgroundColor: appTheme.colors.card,
+		borderRadius: appTheme.radius.card,
+		gap: 12,
+		padding: 16,
 	},
 });

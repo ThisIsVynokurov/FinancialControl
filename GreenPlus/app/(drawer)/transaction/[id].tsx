@@ -1,34 +1,33 @@
 import { deleteTransaction, getTransactionById, updateTransaction } from "@/db/repository";
+import AppActionButton from "@/components/ui/AppActionButton";
+import AppFormField from "@/components/ui/AppFormField";
+import AppRoundButton from "@/components/ui/AppRoundButton";
+import { appTheme } from "@/constants/theme";
 import {
 	syncLocalSnapshotToServer,
 	syncOnTransactionOpen,
 } from "@/services/syncService";
 import type { TransactionRecord } from "@/types/models";
-import { DrawerActions, useFocusEffect, useNavigation } from "@react-navigation/native";
+import { useFocusEffect } from "@react-navigation/native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
 import {
 	ActivityIndicator,
 	Alert,
-	Image,
 	KeyboardAvoidingView,
 	Platform,
-	Pressable,
 	ScrollView,
 	StyleSheet,
 	Text,
-	TextInput,
 	View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-const menuIcon = require("../../../icons/menu.png");
-
 type DataSource = "server" | "local" | "unknown";
+const backIcon = require("../../../icons/back.png");
 
 export default function TransactionDetailScreen() {
 	const router = useRouter();
-	const navigation = useNavigation();
 	const params = useLocalSearchParams<{ id?: string | string[] }>();
 	const idParam = Array.isArray(params.id) ? params.id[0] : params.id;
 	const transactionId = useMemo(() => Number(idParam), [idParam]);
@@ -43,10 +42,6 @@ export default function TransactionDetailScreen() {
 	const [description, setDescription] = useState("");
 	const [isSaving, setIsSaving] = useState(false);
 	const [isDeleting, setIsDeleting] = useState(false);
-
-	const openDrawer = () => {
-		navigation.dispatch(DrawerActions.openDrawer());
-	};
 
 	const applyTransaction = useCallback((nextTransaction: TransactionRecord) => {
 		setTransaction(nextTransaction);
@@ -201,6 +196,10 @@ export default function TransactionDetailScreen() {
 		);
 	}
 
+	const detailsTitle = transaction.amount < 0
+		? `Expense #${transaction.id}`
+		: `Transaction #${transaction.id}`;
+
 	return (
 		<SafeAreaView edges={["top", "left", "right"]} style={styles.safeArea}>
 			<KeyboardAvoidingView
@@ -209,45 +208,48 @@ export default function TransactionDetailScreen() {
 			>
 				<ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
 					<View style={styles.topHeader}>
-						<Text style={styles.title}>Transaction #{transaction.id}</Text>
-						<Pressable
-							onPress={openDrawer}
-							style={({ pressed }) => [styles.iconButton, pressed && styles.iconButtonPressed]}
-						>
-							<Image source={menuIcon} style={styles.actionIcon} />
-						</Pressable>
+						<AppRoundButton
+							accessibilityLabel="Back to previous screen"
+							imageSource={backIcon}
+							onPress={() => router.back()}
+						/>
+						<View style={styles.headerTextBlock}>
+							<Text style={styles.title}>{detailsTitle}</Text>
+							<Text style={styles.sourceText}>
+								Data source: {source === "server" ? "server" : "local database"}
+							</Text>
+						</View>
 					</View>
-					<Text style={styles.sourceText}>
-						Data source: {source === "server" ? "server" : "local database"}
-					</Text>
 
 					<View style={styles.detailCard}>
-						<EditableField
+						<AppFormField
 							label="Date and time"
 							onChangeText={setDatetime}
 							placeholder="YYYY-MM-DD HH:mm:ss"
 							value={datetime}
 						/>
-						<EditableField
+						<AppFormField
 							keyboardType="decimal-pad"
 							label="Amount"
 							onChangeText={setAmount}
 							placeholder="-3198.94"
+							required
 							value={amount}
 						/>
-						<EditableField
+						<AppFormField
 							label="Category"
 							onChangeText={setCategory}
 							placeholder="Transport"
+							required
 							value={category}
 						/>
-						<EditableField
+						<AppFormField
 							label="Store name"
 							onChangeText={setStoreName}
 							placeholder="Houston Group"
 							value={storeName}
 						/>
-						<EditableField
+						<AppFormField
 							label="Description"
 							multiline
 							numberOfLines={4}
@@ -257,80 +259,29 @@ export default function TransactionDetailScreen() {
 						/>
 					</View>
 
-					<Pressable
+					<AppActionButton
 						disabled={isSaving || isDeleting}
-						onPress={onSave}
-						style={({ pressed }) => [
-							styles.saveButton,
-							(pressed || isSaving) && styles.buttonPressed,
-						]}
-					>
-						<Text style={styles.saveButtonText}>{isSaving ? "Saving..." : "Save Changes"}</Text>
-					</Pressable>
+						onPress={() => void onSave()}
+						title={isSaving ? "Saving..." : "Save Changes"}
+					/>
 
-					<Pressable
+					<AppActionButton
 						disabled={isSaving || isDeleting}
 						onPress={onDeletePress}
-						style={({ pressed }) => [
-							styles.deleteButton,
-							(pressed || isDeleting) && styles.buttonPressed,
-						]}
-					>
-						<Text style={styles.deleteButtonText}>{isDeleting ? "Deleting..." : "Delete Transaction"}</Text>
-					</Pressable>
+						title={isDeleting ? "Deleting..." : "Delete Transaction"}
+						tone="danger"
+					/>
 
-					<Pressable
-						onPress={load}
-						style={({ pressed }) => [styles.refreshButton, pressed && styles.buttonPressed]}
-					>
-						<Text style={styles.refreshButtonText}>Refresh From Server</Text>
-					</Pressable>
+					<AppActionButton onPress={() => void load()} title="Refresh From Server" tone="secondary" />
 				</ScrollView>
 			</KeyboardAvoidingView>
 		</SafeAreaView>
 	);
 }
 
-interface EditableFieldProps {
-	label: string;
-	value: string;
-	onChangeText: (value: string) => void;
-	placeholder?: string;
-	keyboardType?: "default" | "number-pad" | "decimal-pad";
-	multiline?: boolean;
-	numberOfLines?: number;
-}
-
-function EditableField({
-	label,
-	value,
-	onChangeText,
-	placeholder,
-	keyboardType = "default",
-	multiline = false,
-	numberOfLines,
-}: EditableFieldProps) {
-	return (
-		<View style={styles.fieldContainer}>
-			<Text style={styles.fieldLabel}>{label}</Text>
-			<TextInput
-				keyboardType={keyboardType}
-				multiline={multiline}
-				numberOfLines={numberOfLines}
-				onChangeText={onChangeText}
-				placeholder={placeholder}
-				placeholderTextColor="#6E6D72"
-				style={[styles.input, multiline && styles.multilineInput]}
-				textAlignVertical={multiline ? "top" : "center"}
-				value={value}
-			/>
-		</View>
-	);
-}
-
 const styles = StyleSheet.create({
 	safeArea: {
-		backgroundColor: "#E8E9D4",
+		backgroundColor: appTheme.colors.screen,
 		flex: 1,
 	},
 	flex: {
@@ -348,112 +299,38 @@ const styles = StyleSheet.create({
 		paddingHorizontal: 20,
 	},
 	emptyTitle: {
-		color: "#1D1B20",
+		color: appTheme.colors.text,
 		fontSize: 20,
 		fontWeight: "700",
 		marginBottom: 8,
 	},
 	emptySubtitle: {
-		color: "#4D4D52",
+		color: appTheme.colors.subtext,
 		fontSize: 14,
 		textAlign: "center",
 	},
 	topHeader: {
-		alignItems: "center",
+		alignItems: "flex-start",
 		flexDirection: "row",
-		justifyContent: "space-between",
+		gap: 12,
+	},
+	headerTextBlock: {
+		flex: 1,
+		paddingTop: 2,
 	},
 	title: {
-		color: "#1D1B20",
-		fontSize: 22,
+		color: appTheme.colors.text,
+		fontSize: 28,
 		fontWeight: "800",
 	},
 	sourceText: {
-		color: "#4D4D52",
+		color: appTheme.colors.subtext,
 		fontSize: 13,
-		marginTop: 2,
-	},
-	iconButton: {
-		alignItems: "center",
-		backgroundColor: "rgba(204, 225, 220, 0.95)",
-		borderColor: "rgba(77, 151, 131, 0.7)",
-		borderRadius: 26,
-		borderWidth: 3,
-		height: 52,
-		justifyContent: "center",
-		width: 52,
-	},
-	actionIcon: {
-		height: 20,
-		resizeMode: "contain",
-		width: 20,
-	},
-	iconButtonPressed: {
-		opacity: 0.85,
-		transform: [{ scale: 0.97 }],
 	},
 	detailCard: {
-		backgroundColor: "#B3D2CA",
-		borderRadius: 18,
-		gap: 10,
-		padding: 14,
-	},
-	fieldContainer: {
-		gap: 6,
-	},
-	fieldLabel: {
-		color: "#1D1B20",
-		fontSize: 12,
-		fontWeight: "700",
-		textTransform: "uppercase",
-	},
-	input: {
-		backgroundColor: "#CDE1DC",
-		borderColor: "#99C3B8",
-		borderRadius: 12,
-		borderWidth: 2,
-		color: "#1D1B20",
-		fontSize: 15,
-		paddingHorizontal: 12,
-		paddingVertical: 10,
-	},
-	multilineInput: {
-		minHeight: 96,
-	},
-	saveButton: {
-		alignItems: "center",
-		backgroundColor: "#4D9783",
-		borderRadius: 14,
-		paddingVertical: 14,
-	},
-	saveButtonText: {
-		color: "#FFFFFF",
-		fontSize: 15,
-		fontWeight: "700",
-	},
-	deleteButton: {
-		alignItems: "center",
-		backgroundColor: "#C35C5C",
-		borderRadius: 14,
-		paddingVertical: 14,
-	},
-	deleteButtonText: {
-		color: "#FFFFFF",
-		fontSize: 15,
-		fontWeight: "700",
-	},
-	refreshButton: {
-		alignItems: "center",
-		backgroundColor: "#7AAFA3",
-		borderRadius: 14,
-		paddingVertical: 14,
-	},
-	refreshButtonText: {
-		color: "#1D1B20",
-		fontSize: 15,
-		fontWeight: "700",
-	},
-	buttonPressed: {
-		opacity: 0.82,
+		backgroundColor: appTheme.colors.card,
+		borderRadius: appTheme.radius.card,
+		gap: 12,
+		padding: 16,
 	},
 });

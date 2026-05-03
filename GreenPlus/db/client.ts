@@ -35,6 +35,32 @@ export function initDatabase(): void {
 			age INTEGER NOT NULL,
 			updated_at INTEGER NOT NULL
 		);
+
+		CREATE TABLE IF NOT EXISTS monthly_goals (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			title TEXT NOT NULL,
+			type TEXT NOT NULL,
+			category TEXT NOT NULL,
+			target_amount REAL NOT NULL,
+			month TEXT NOT NULL,
+			is_active INTEGER NOT NULL,
+			created_at INTEGER NOT NULL
+		);
+
+		CREATE INDEX IF NOT EXISTS idx_monthly_goals_month
+		ON monthly_goals(month DESC);
+
+		CREATE TABLE IF NOT EXISTS notifications (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			title TEXT NOT NULL,
+			message TEXT NOT NULL,
+			severity TEXT NOT NULL,
+			category TEXT NOT NULL,
+			related_goal_id INTEGER,
+			dedup_key TEXT NOT NULL UNIQUE,
+			created_at INTEGER NOT NULL,
+			is_read INTEGER NOT NULL DEFAULT 0
+		);
 	`);
 
 	databaseInitialized = true;
