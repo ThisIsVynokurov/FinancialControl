@@ -64,6 +64,13 @@ export default function DrawerLayout() {
 				}}
 			/>
 			<Drawer.Screen
+				name="settings/security"
+				options={{
+					title: "Security",
+					drawerItemStyle: { display: "none" },
+				}}
+			/>
+			<Drawer.Screen
 				name="transaction/[id]"
 				options={{
 					title: "Transaction Details",

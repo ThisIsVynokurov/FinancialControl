@@ -147,6 +147,11 @@ export default function SettingsScreen() {
 						onPress={() => void onSave()}
 						title={isSaving ? "Saving..." : "Save Settings"}
 					/>
+
+					<AppActionButton
+						onPress={() => router.push("/settings/security")}
+						title="Security & Biometrics"
+					/>
 				</ScrollView>
 			</KeyboardAvoidingView>
 		</SafeAreaView>

@@ -30,6 +30,8 @@ The app stores data in local SQLite (via Drizzle ORM), syncs with a REST API whe
 - Drizzle ORM (`drizzle-orm/expo-sqlite`)
 - WebSocket (`ws` compatible, native browser WebSocket API)
 - Jest + `@testing-library/react-native` for unit and integration tests
+- `expo-local-authentification` as biometric sensor access
+- `@react-native-async-storage/async-storage` as persistent key-value storage for user preferences
 
 ## Project Structure
 
@@ -37,29 +39,39 @@ The app stores data in local SQLite (via Drizzle ORM), syncs with a REST API whe
 GreenPlus/
   app/
     _layout.tsx                       # Root layout, RealtimeUpdatesProvider, lifecycle hooks
+    login.tsx                         # Biometric login screen
+    lock.tsx                          # App lock screen (shown after background timeout)
     (drawer)/
       _layout.tsx                     # Drawer configuration
       index.tsx                       # Home screen (charts, transactions, WebSocket state, notifications bell)
       add/index.tsx                   # Add income screen
       expense/index.tsx               # Add expense screen
-      settings/index.tsx              # User settings screen
-      transaction/[id].tsx            # Transaction details + edit screen
+      settings/
+        index.tsx                      # User settings screen
+        security.tsx                   # Security settings
+      transaction/[id].tsx            # Transaction details + edit screen (delete requires biometric confirm)
       goals/
         index.tsx                     # Monthly goals list with progress
         add.tsx                       # Add new monthly goal
         [id].tsx                      # Edit existing goal
       notifications/index.tsx         # Notifications screen (goal alerts, read/unread)
 
-  components/ui/
-    AppActionButton.tsx               # Primary action button
-    AppFormField.tsx                  # Labelled text input
-    AppRoundButton.tsx                # Round icon button (used in settings, notifications)
-    BottomPrimaryNav.tsx              # Bottom navigation bar
+  components/
+    BiometricConfirmModal.tsx           # Modal that requires biometric confirmation for critical actions
+    ui/
+      AppActionButton.tsx               # Primary action button
+      AppFormField.tsx                  # Labelled text input
+      AppRoundButton.tsx                # Round icon button (used in settings, notifications)
+      BottomPrimaryNav.tsx              # Bottom navigation bar
 
   context/
     RealtimeUpdatesContext.tsx        # WebSocket state + latest server event (React Context)
 
+  hooks/
+    useBiometrics.ts                  # Bridges BiometricManager to UI components
+
   services/
+    BiometricManager.ts               # Biometric authentication logic
     SocketManager.ts                  # WebSocket client with reconnect logic
     FakeSocketManager.ts              # Simulated server for demo mode
     realtimeMessageParser.ts          # Parses raw JSON messages into typed events
@@ -80,6 +92,7 @@ GreenPlus/
     theme.ts                          # Design system tokens (colors, spacing, typography)
 
   __tests__/
+    BiometricManager.test.ts          # Biometric auth logic tests (21 test)
     SocketManager.test.ts             # Core WebSocket client tests (10 tests)
     FakeSocketManager.test.ts         # Simulated server tests (2 tests)
     Screens.test.tsx                  # UI reaction to real-time events (3 tests)
@@ -101,6 +114,18 @@ docs/
   rest-api.md                         # API contract for backend integration
 
 ```
+
+## Biometric Authentication
+
+The app supports biometric authentication with `expo-local-authentication`. The feature is built around a centralized `BiometricManager` class.
+
+### Auto-lock
+
+The app automatically locks after a configurable timeout when sent to the background. When the app returns to the foreground after the timeout, the lock screen is shown and biometric authentication is required.
+
+### Critical action confirmation
+
+Deleting a transaction requires biometric confirmation instead of a simple message dialog.
 
 ## Real-time / WebSocket
 
@@ -142,10 +167,11 @@ cd GreenPlus
 npm test
 ```
 
-15 tests across 3 suites:
+36 tests across 4 suites:
 
 | Suite | Tests | What is covered |
 |---|---|---|
+| `BiometricManager.test.ts` | 21 | Hardware check, auth state, state transitions, AsyncStorage read/write |
 | `SocketManager.test.ts` | 10 | State transitions, reconnect, message send, JSON parse, cleanup |
 | `FakeSocketManager.test.ts` | 2 | Event emission type, timer cleanup on disconnect |
 | `Screens.test.tsx` | 3 | Home badge, goal alert toast, no fake data injection |
@@ -166,6 +192,12 @@ Minimum practical setup:
 
 ```bash
 npm install
+```
+
+Install biometric and storage dependencies:
+
+```bash
+npm expo install expo-local-authentication @react-native-async-storage/async-storage
 ```
 
 ## Configure API URL (Optional)

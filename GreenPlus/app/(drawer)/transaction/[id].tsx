@@ -2,6 +2,7 @@ import { deleteTransaction, getTransactionById, updateTransaction } from "@/db/r
 import AppActionButton from "@/components/ui/AppActionButton";
 import AppFormField from "@/components/ui/AppFormField";
 import AppRoundButton from "@/components/ui/AppRoundButton";
+import BiometricConfirmModal from "@/components/BiometricConfirmModal";
 import { appTheme } from "@/constants/theme";
 import {
 	syncLocalSnapshotToServer,
@@ -42,6 +43,7 @@ export default function TransactionDetailScreen() {
 	const [description, setDescription] = useState("");
 	const [isSaving, setIsSaving] = useState(false);
 	const [isDeleting, setIsDeleting] = useState(false);
+	const [showBiometricConfirm, setShowBiometricConfirm] = useState(false);
 
 	const applyTransaction = useCallback((nextTransaction: TransactionRecord) => {
 		setTransaction(nextTransaction);
@@ -165,14 +167,7 @@ export default function TransactionDetailScreen() {
 	};
 
 	const onDeletePress = () => {
-		Alert.alert(
-			"Delete transaction",
-			"Are you sure you want to delete this transaction?",
-			[
-				{ text: "Cancel", style: "cancel" },
-				{ text: "Delete", style: "destructive", onPress: () => void deleteCurrentTransaction() },
-			],
-		);
+		setShowBiometricConfirm(true);
 	};
 
 	if (isLoading) {
@@ -275,6 +270,17 @@ export default function TransactionDetailScreen() {
 					<AppActionButton onPress={() => void load()} title="Refresh From Server" tone="secondary" />
 				</ScrollView>
 			</KeyboardAvoidingView>
+
+			<BiometricConfirmModal
+				actionLabel="Delete Transaction"
+				onCancel={() => setShowBiometricConfirm(false)}
+				onConfirmed={() => {
+					setShowBiometricConfirm(false);
+					void deleteCurrentTransaction();
+				}}
+				reason="Confirm deletion of this transaction"
+				visible={showBiometricConfirm}
+			/>
 		</SafeAreaView>
 	);
 }
